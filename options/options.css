@@ -166,3 +166,140 @@ small a:hover {
   background: #1a73e8;
   color: white;
 }
+
+/* Add this to your existing options.css */
+
+.api-settings {
+  background: #f8f9fa;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 20px;
+  margin: 16px 0;
+}
+
+.provider-info {
+  background: white;
+  border-left: 4px solid #1a73e8;
+  padding: 16px;
+  margin-bottom: 20px;
+  border-radius: 0 4px 4px 0;
+}
+
+.provider-info h3 {
+  margin: 0 0 8px 0;
+  color: #1a73e8;
+  font-size: 16px;
+}
+
+.provider-info p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.provider-info strong {
+  color: #333;
+}
+
+.provider-info a {
+  color: #1a73e8;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.provider-info a:hover {
+  text-decoration: underline;
+}
+
+select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 14px;
+  background: white;
+  box-sizing: border-box;
+}
+
+select:focus {
+  outline: none;
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+}
+
+.usage-stats {
+  background: #f8f9fa;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.stat-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.stat-item:last-child {
+  border-bottom: none;
+}
+
+.stat-label {
+  font-weight: 500;
+  color: #5f6368;
+}
+
+.stat-value {
+  font-weight: 600;
+  color: #1a73e8;
+  background: white;
+  padding: 4px 12px;
+  border-radius: 16px;
+  border: 1px solid #dadce0;
+  min-width: 40px;
+  text-align: center;
+}
+
+/* Provider-specific styling */
+#groqSettings .provider-info {
+  border-left-color: #10a37f;
+}
+
+#groqSettings .provider-info h3 {
+  color: #10a37f;
+}
+
+#geminiSettings .provider-info {
+  border-left-color: #4285f4;
+}
+
+#geminiSettings .provider-info h3 {
+  color: #4285f4;
+}
+
+#openaiSettings .provider-info {
+  border-left-color: #ff6b35;
+}
+
+#openaiSettings .provider-info h3 {
+  color: #ff6b35;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .container {
+    padding: 16px;
+  }
+  
+  .stat-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .stat-value {
+    margin-top: 4px;
+    align-self: flex-end;
+  }
+}

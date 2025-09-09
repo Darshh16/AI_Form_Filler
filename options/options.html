@@ -46,13 +46,18 @@
           <input type="text" id="position" placeholder="Software Developer">
         </div>
         
+        <div class="form-group">
+          <label for="linkedin">LinkedIn Profile URL</label>
+          <input type="url" id="linkedin" placeholder="https://linkedin.com/in/yourprofile">
+        </div>
+        
         <button type="submit" class="btn btn-primary">Save Profile</button>
       </form>
     </div>
     
     <div class="section">
-      <h2>AI Settings</h2>
-      <p>Configure OpenAI integration for smart suggestions.</p>
+      <h2>🤖 AI Settings</h2>
+      <p>Choose your preferred AI provider for smart form suggestions.</p>
       
       <form id="aiForm">
         <div class="form-group">
@@ -63,21 +68,95 @@
         </div>
         
         <div class="form-group">
-          <label for="apiKey">OpenAI API Key</label>
-          <input type="password" id="apiKey" placeholder="sk-...">
-          <small>
-            Get your API key from 
-            <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a>
-          </small>
+          <label for="aiProvider">AI Provider</label>
+          <select id="aiProvider">
+            <option value="groq">🚀 Groq (Recommended - Fast & Free)</option>
+            <option value="gemini">🎯 Google Gemini (Student Pro)</option>
+            <option value="openai">💰 OpenAI (Paid)</option>
+          </select>
         </div>
         
-        <button type="button" id="testAI" class="btn btn-secondary">Test Connection</button>
-        <button type="submit" class="btn btn-primary">Save AI Settings</button>
+        <!-- Groq API Settings -->
+        <div id="groqSettings" class="api-settings">
+          <div class="provider-info">
+            <h3>🚀 Groq Configuration</h3>
+            <p>
+              <strong>Why Groq?</strong> Ultra-fast responses (0.5-1 second), generous free tier, excellent quality.
+              <br>
+              <strong>Get API Key:</strong> <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a>
+            </p>
+          </div>
+          
+          <div class="form-group">
+            <label for="groqKey">Groq API Key</label>
+            <input type="password" id="groqKey" placeholder="gsk_...">
+            <small>Free tier includes 14,400 requests/day with Llama models</small>
+          </div>
+        </div>
+        
+        <!-- Gemini API Settings -->
+        <div id="geminiSettings" class="api-settings" style="display: none;">
+          <div class="provider-info">
+            <h3>🎯 Google Gemini Configuration</h3>
+            <p>
+              <strong>Perfect for Students:</strong> Your Student Pro account gives you higher limits.
+              <br>
+              <strong>Get API Key:</strong> <a href="https://makersuite.google.com/app/apikey" target="_blank">makersuite.google.com/app/apikey</a>
+            </p>
+          </div>
+          
+          <div class="form-group">
+            <label for="geminiKey">Gemini API Key</label>
+            <input type="password" id="geminiKey" placeholder="AIza...">
+            <small>Free tier: 15 requests/minute, 1500 requests/day</small>
+          </div>
+        </div>
+        
+        <!-- OpenAI API Settings -->
+        <div id="openaiSettings" class="api-settings" style="display: none;">
+          <div class="provider-info">
+            <h3>💰 OpenAI Configuration</h3>
+            <p>
+              <strong>Note:</strong> OpenAI requires payment after free credits expire.
+              <br>
+              <strong>Get API Key:</strong> <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a>
+            </p>
+          </div>
+          
+          <div class="form-group">
+            <label for="openaiKey">OpenAI API Key</label>
+            <input type="password" id="openaiKey" placeholder="sk-...">
+            <small>Paid service - check your usage limits</small>
+          </div>
+        </div>
+        
+        <div class="form-group">
+          <button type="button" id="testConnection" class="btn btn-secondary">Test Connection</button>
+          <button type="submit" class="btn btn-primary">Save AI Settings</button>
+        </div>
       </form>
     </div>
     
     <div class="section">
-      <h2>Data Management</h2>
+      <h2>📊 Usage Statistics</h2>
+      <div id="usageStats" class="usage-stats">
+        <div class="stat-item">
+          <span class="stat-label">Forms Filled Today:</span>
+          <span id="formsFilledToday" class="stat-value">0</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">AI Suggestions Used:</span>
+          <span id="aiSuggestionsUsed" class="stat-value">0</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Current AI Provider:</span>
+          <span id="currentProvider" class="stat-value">Not set</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="section">
+      <h2>🛠️ Data Management</h2>
       
       <div class="form-group">
         <button id="exportData" class="btn btn-secondary">Export Data</button>
@@ -87,12 +166,14 @@
       
       <div class="form-group">
         <button id="clearData" class="btn btn-danger">Clear All Data</button>
+        <button id="resetSettings" class="btn btn-secondary">Reset to Defaults</button>
       </div>
     </div>
     
     <div id="status" class="status"></div>
   </div>
   
+  <script src="../utils/ai-service.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

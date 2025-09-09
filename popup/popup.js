@@ -1,4 +1,4 @@
-// popup.js - Fixed version with better error handling
+// popup.js - Debug version with detailed AI status
 document.addEventListener('DOMContentLoaded', async () => {
   console.log('🎯 Popup loaded');
   const popup = new PopupController();
@@ -24,11 +24,11 @@ class PopupController {
   
   async updateStatus() {
     try {
-      console.log('📊 Updating status...');
+      console.log('📊 Updating popup status...');
       
       // Check profile status
       const profileData = await this.getStorageData('userProfile');
-      const profile = profileData.userProfile || {};
+      const profile = profileData.userProfile || profileData || {};
       
       console.log('👤 Profile data:', profile);
       
@@ -36,19 +36,56 @@ class PopupController {
       this.profileStatus.textContent = hasProfile ? 'Configured' : 'Not set';
       this.profileStatus.className = hasProfile ? 'status-value success' : 'status-value error';
       
-      // Check AI status
+      // Check AI status with detailed debugging
       const aiData = await this.getStorageData('aiSettings');
-      const aiSettings = aiData.aiSettings || {};
+      const aiSettings = aiData.aiSettings || aiData || {};
       
-      console.log('🤖 AI settings:', { enabled: aiSettings.enabled, hasKey: !!aiSettings.apiKey });
+      console.log('🤖 AI settings in popup:', aiSettings);
       
-      const hasAI = aiSettings.enabled && aiSettings.apiKey;
-      this.aiStatus.textContent = hasAI ? 'Enabled' : 'Disabled';
-      this.aiStatus.className = hasAI ? 'status-value success' : 'status-value error';
+      // Determine AI status
+      const isEnabled = aiSettings.enabled === true;
+      const hasValidKey = this.checkValidKey(aiSettings);
+      
+      console.log('🔍 AI status check:', {
+        enabled: isEnabled,
+        provider: aiSettings.provider,
+        hasValidKey: hasValidKey,
+        keys: {
+          groq: aiSettings.groqKey ? 'SET' : 'EMPTY',
+          gemini: aiSettings.geminiKey ? 'SET' : 'EMPTY',
+          openai: aiSettings.openaiKey ? 'SET' : 'EMPTY'
+        }
+      });
+      
+      if (isEnabled && hasValidKey) {
+        this.aiStatus.textContent = `Enabled (${aiSettings.provider || 'unknown'})`;
+        this.aiStatus.className = 'status-value success';
+      } else if (isEnabled && !hasValidKey) {
+        this.aiStatus.textContent = 'No API Key';
+        this.aiStatus.className = 'status-value error';
+      } else {
+        this.aiStatus.textContent = 'Disabled';
+        this.aiStatus.className = 'status-value error';
+      }
       
     } catch (error) {
       console.error('❌ Failed to update status:', error);
       this.showNotification('Failed to load extension status', 'error');
+    }
+  }
+  
+  checkValidKey(aiSettings) {
+    const provider = aiSettings.provider || 'groq';
+    
+    switch (provider) {
+      case 'groq':
+        return !!(aiSettings.groqKey && aiSettings.groqKey.trim());
+      case 'gemini':
+        return !!(aiSettings.geminiKey && aiSettings.geminiKey.trim());
+      case 'openai':
+        return !!(aiSettings.openaiKey && aiSettings.openaiKey.trim());
+      default:
+        return false;
     }
   }
   
@@ -73,18 +110,60 @@ class PopupController {
       console.log('🗑️ Clear all fields clicked');
       await this.clearAllFields();
     });
+    
+    // Add debug button for testing
+    this.addDebugButton();
+  }
+  
+  addDebugButton() {
+    const debugBtn = document.createElement('button');
+    debugBtn.textContent = 'Debug AI';
+    debugBtn.className = 'btn btn-small';
+    debugBtn.style.backgroundColor = '#ff9800';
+    debugBtn.addEventListener('click', async () => {
+      await this.debugAI();
+    });
+    
+    document.querySelector('.quick-actions').appendChild(debugBtn);
+  }
+  
+  async debugAI() {
+    console.log('🔧 Starting AI debug...');
+    
+    try {
+      // Test AI suggestion directly
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      
+      const response = await this.sendMessageToBackground({
+        action: 'generateAISuggestion',
+        fieldType: 'bio',
+        context: 'Debug test from popup'
+      });
+      
+      console.log('🎯 AI debug response:', response);
+      
+      if (response.suggestion) {
+        this.showNotification(`AI Test: "${response.suggestion.substring(0, 50)}..."`, 'success');
+      } else if (response.error) {
+        this.showNotification(`AI Error: ${response.error}`, 'error');
+      } else {
+        this.showNotification('AI returned empty response', 'error');
+      }
+      
+    } catch (error) {
+      console.error('❌ AI debug failed:', error);
+      this.showNotification(`AI Debug Failed: ${error.message}`, 'error');
+    }
   }
   
   async fillCurrentForm() {
     try {
-      // Show loading state
       this.fillCurrentFormBtn.textContent = 'Filling...';
       this.fillCurrentFormBtn.disabled = true;
       
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       console.log('📍 Current tab:', tab.url);
       
-      // Check if we can access this tab
       if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
         throw new Error('Cannot access Chrome internal pages');
       }
@@ -95,17 +174,16 @@ class PopupController {
       
       console.log('✅ Fill response:', response);
       
-      if (response.success) {
-        this.showNotification(`Filled ${response.result.filled} fields!`, 'success');
+      if (response && response.success) {
+        this.showNotification(`Filled ${response.result?.filled || 0} fields!`, 'success');
       } else {
-        throw new Error(response.error || 'Unknown error');
+        throw new Error(response?.error || 'Unknown error');
       }
       
     } catch (error) {
       console.error('❌ Failed to fill forms:', error);
-      this.showNotification(`Failed to fill forms: ${error.message}`, 'error');
+      this.showNotification(`Failed: ${error.message}`, 'error');
     } finally {
-      // Reset button state
       this.fillCurrentFormBtn.textContent = 'Fill Current Form';
       this.fillCurrentFormBtn.disabled = false;
     }
@@ -115,7 +193,6 @@ class PopupController {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       
-      // Check if we can access this tab
       if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
         this.detectFormsBtn.textContent = 'Forms Found (0)';
         return;
@@ -127,7 +204,7 @@ class PopupController {
       
       console.log('📊 Form count response:', response);
       
-      const count = response.count || 0;
+      const count = response?.count || 0;
       this.detectFormsBtn.textContent = `Forms Found (${count})`;
       
     } catch (error) {
@@ -138,11 +215,10 @@ class PopupController {
   
   async clearAllFields() {
     try {
-      if (!confirm('Are you sure you want to clear all form fields on this page?')) {
+      if (!confirm('Clear all form fields on this page?')) {
         return;
       }
       
-      // Show loading state
       this.clearAllFieldsBtn.textContent = 'Clearing...';
       this.clearAllFieldsBtn.disabled = true;
       
@@ -154,17 +230,16 @@ class PopupController {
       
       console.log('🗑️ Clear response:', response);
       
-      if (response.success) {
-        this.showNotification(`Cleared ${response.result.cleared} fields!`, 'success');
+      if (response && response.success) {
+        this.showNotification(`Cleared ${response.result?.cleared || 0} fields!`, 'success');
       } else {
-        throw new Error(response.error || 'Unknown error');
+        throw new Error(response?.error || 'Unknown error');
       }
       
     } catch (error) {
       console.error('❌ Failed to clear fields:', error);
-      this.showNotification(`Failed to clear fields: ${error.message}`, 'error');
+      this.showNotification(`Failed: ${error.message}`, 'error');
     } finally {
-      // Reset button state
       this.clearAllFieldsBtn.textContent = 'Clear All Fields';
       this.clearAllFieldsBtn.disabled = false;
     }
@@ -181,10 +256,26 @@ class PopupController {
         
         if (chrome.runtime.lastError) {
           reject(new Error(chrome.runtime.lastError.message));
-        } else if (!response) {
-          reject(new Error('No response from content script'));
         } else {
           resolve(response);
+        }
+      });
+    });
+  }
+  
+  async sendMessageToBackground(message) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reject(new Error('Background message timeout'));
+      }, 10000); // Longer timeout for AI requests
+      
+      chrome.runtime.sendMessage(message, (response) => {
+        clearTimeout(timeout);
+        
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          resolve(response || {});
         }
       });
     });
@@ -210,12 +301,10 @@ class PopupController {
     const existing = document.querySelectorAll('.notification');
     existing.forEach(n => n.remove());
     
-    // Create new notification
     const notification = document.createElement('div');
     notification.className = `notification ${type}`;
     notification.textContent = message;
     
-    // Style the notification
     const colors = {
       success: '#137333',
       error: '#d93025',
@@ -235,28 +324,13 @@ class PopupController {
       font-weight: 500;
       z-index: 10000;
       box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-      animation: slideIn 0.3s ease-out;
+      word-break: break-word;
     `;
-    
-    // Add animation
-    const style = document.createElement('style');
-    style.textContent = `
-      @keyframes slideIn {
-        from { transform: translateY(-100%); opacity: 0; }
-        to { transform: translateY(0); opacity: 1; }
-      }
-    `;
-    document.head.appendChild(style);
     
     document.body.appendChild(notification);
     
-    // Auto remove after 4 seconds
     setTimeout(() => {
-      notification.style.animation = 'slideIn 0.3s ease-out reverse';
-      setTimeout(() => {
-        notification.remove();
-        style.remove();
-      }, 300);
+      notification.remove();
     }, 4000);
   }
 }
