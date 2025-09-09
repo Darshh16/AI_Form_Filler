@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🤖 Auto Form Filler</h1>
+    </header>
+    
+    <div class="status">
+      <div class="status-item">
+        <span class="status-label">Profile:</span>
+        <span id="profileStatus" class="status-value">Not set</span>
+      </div>
+      <div class="status-item">
+        <span class="status-label">AI:</span>
+        <span id="aiStatus" class="status-value">Disabled</span>
+      </div>
+    </div>
+    
+    <div class="actions">
+      <button id="fillCurrentForm" class="btn btn-primary">
+        Fill Current Form
+      </button>
+      
+      <button id="openOptions" class="btn btn-secondary">
+        Manage Profile
+      </button>
+    </div>
+    
+    <div class="quick-actions">
+      <h3>Quick Actions</h3>
+      <button id="detectForms" class="btn btn-small">
+        Detect Forms (0)
+      </button>
+      <button id="clearAllFields" class="btn btn-small btn-danger">
+        Clear All Fields
+      </button>
+    </div>
+    
+    <footer>
+      <div class="version">v1.0</div>
+    </footer>
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
