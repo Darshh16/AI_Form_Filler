@@ -1,21 +1,28 @@
-// content.js - Fixed version with better debugging
-console.log('🤖 Auto Form Filler content script loaded on:', window.location.href);
+// content.js - FIXED Profile Data Handling
+console.log('🤖 Auto Form Filler - FIXED PROFILE DATA VERSION');
 
 class FormFiller {
   constructor() {
     this.userProfile = {};
-    this.debugMode = true; // Enable for troubleshooting
+    this.debugMode = true;
     this.init();
   }
   
   async init() {
-    this.log('🚀 Initializing FormFiller');
+    this.log('🚀 Initializing FormFiller - Profile Data Fixed');
     
-    // Get user profile from storage
+    // Get profile with better error handling
     this.userProfile = await this.getUserProfile();
     this.log('📝 User profile loaded:', this.userProfile);
     
-    // Wait a bit for page to fully load
+    // Validate profile data
+    if (!this.userProfile || typeof this.userProfile !== 'object') {
+      this.log('⚠️ No valid profile data found, checking storage...');
+      await this.debugProfileStorage();
+    } else {
+      this.log('✅ Profile data is valid');
+    }
+    
     setTimeout(() => {
       this.scanForForms();
       this.observePageChanges();
@@ -24,69 +31,105 @@ class FormFiller {
   
   log(message, data = null) {
     if (this.debugMode) {
-      console.log(`[FormFiller] ${message}`, data || '');
+      console.log(`[FormFiller-PROFILE-FIXED] ${message}`, data || '');
     }
   }
   
   async getUserProfile() {
     return new Promise((resolve) => {
+      this.log('🔄 Requesting profile from background...');
+      
       chrome.runtime.sendMessage({ action: 'getProfile' }, (response) => {
         if (chrome.runtime.lastError) {
-          console.error('Error getting profile:', chrome.runtime.lastError);
+          this.log('❌ Runtime error getting profile:', chrome.runtime.lastError);
           resolve({});
+          return;
+        }
+        
+        this.log('📦 Profile response received:', response);
+        
+        // Handle different response formats
+        if (response && typeof response === 'object') {
+          // Check if it's a valid profile object
+          const hasValidData = response.name || response.email || response.phone || 
+                              response.company || response.position || response.address;
+          
+          if (hasValidData) {
+            this.log('✅ Valid profile data found');
+            resolve(response);
+          } else {
+            this.log('⚠️ Empty profile data received');
+            resolve({});
+          }
         } else {
-          resolve(response || {});
+          this.log('⚠️ Invalid profile response format');
+          resolve({});
         }
       });
     });
   }
   
+  async debugProfileStorage() {
+    this.log('🔍 Debugging profile storage...');
+    
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action: 'debugStorage' }, (allData) => {
+        this.log('🗂️ All storage data:', allData);
+        
+        // Try to find profile data anywhere in storage
+        if (allData && allData.userProfile) {
+          this.log('✅ Found userProfile in storage:', allData.userProfile);
+          this.userProfile = allData.userProfile;
+        } else {
+          this.log('❌ No userProfile found in storage');
+        }
+        
+        resolve();
+      });
+    });
+  }
+  
   scanForForms() {
-    // Look for all input elements, not just forms
     const inputs = document.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], input[type="url"], textarea, input:not([type])');
     this.log(`🔍 Found ${inputs.length} fillable inputs`);
     
     inputs.forEach((input, index) => {
-      this.log(`📝 Processing input ${index + 1}:`, {
-        type: input.type,
+      const fieldType = this.detectFieldType(input);
+      const isProfile = this.isBasicProfileField(fieldType);
+      const isAI = this.shouldUseAI(fieldType);
+      
+      this.log(`📝 Input ${index + 1}:`, {
+        element: input.tagName.toLowerCase(),
+        type: input.type || 'text',
         name: input.name,
         placeholder: input.placeholder,
-        id: input.id
+        detectedAs: fieldType,
+        isProfile: isProfile,
+        isAI: isAI,
+        hasProfileData: isProfile ? !!this.getStoredValue(fieldType) : 'N/A'
       });
+      
       this.addAutoFillButton(input);
     });
-    
-    // Also count forms for popup
-    const forms = document.querySelectorAll('form');
-    this.log(`📋 Found ${forms.length} forms on page`);
-    
-    // Store form count for popup to access
-    window.formFillerData = {
-      formsCount: forms.length,
-      inputsCount: inputs.length
-    };
   }
   
   addAutoFillButton(input) {
-    // Skip if input is hidden or already has button
     if (input.type === 'hidden' || 
         input.type === 'submit' || 
         input.type === 'button' ||
+        input.type === 'checkbox' ||
+        input.type === 'radio' ||
         input.style.display === 'none' ||
         input.parentElement.querySelector('.auto-fill-btn')) {
       return;
     }
     
-    this.log('➕ Adding button to input:', input.name || input.placeholder || 'unnamed');
-    
-    // Create auto-fill button
     const button = document.createElement('button');
     button.className = 'auto-fill-btn';
     button.innerHTML = '🤖';
     button.title = 'Auto fill this field';
     button.type = 'button';
     
-    // Enhanced button styling
     button.style.cssText = `
       position: absolute !important;
       right: 8px !important;
@@ -103,54 +146,35 @@ class FormFiller {
       z-index: 10000 !important;
       display: none !important;
       box-shadow: 0 2px 5px rgba(0,0,0,0.2) !important;
-      transition: all 0.2s ease !important;
     `;
     
-    // Ensure parent has relative positioning
     const parent = input.parentElement;
     const parentStyle = window.getComputedStyle(parent);
     if (parentStyle.position === 'static') {
       parent.style.position = 'relative';
     }
     
-    // Show/hide button events
-    const showButton = () => {
-      button.style.display = 'block';
-      this.log('👁️ Showing button for:', input.name || input.placeholder);
-    };
+    const showButton = () => button.style.display = 'block';
+    const hideButton = () => setTimeout(() => button.style.display = 'none', 200);
     
-    const hideButton = () => {
-      setTimeout(() => {
-        button.style.display = 'none';
-      }, 200);
-    };
-    
-    // Event listeners
     input.addEventListener('focus', showButton);
     input.addEventListener('mouseenter', showButton);
     input.addEventListener('blur', hideButton);
     input.addEventListener('mouseleave', hideButton);
+    button.addEventListener('mouseenter', () => button.style.display = 'block');
     
-    // Keep button visible when hovering over it
-    button.addEventListener('mouseenter', () => {
-      button.style.display = 'block';
-    });
-    
-    // Handle button click - THIS IS THE KEY FIX
     button.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
       
-      this.log('🖱️ Button clicked for input:', input.name || input.placeholder);
+      this.log('🖱️ Button clicked for field:', input.name || input.placeholder);
       
-      // Visual feedback
       button.innerHTML = '⏳';
       button.style.background = '#ff9800';
       
       try {
         await this.fillField(input);
         
-        // Success feedback
         button.innerHTML = '✅';
         button.style.background = '#4caf50';
         
@@ -162,7 +186,6 @@ class FormFiller {
       } catch (error) {
         this.log('❌ Error filling field:', error);
         
-        // Error feedback
         button.innerHTML = '❌';
         button.style.background = '#f44336';
         
@@ -173,29 +196,41 @@ class FormFiller {
       }
     });
     
-    // Add button to DOM
     parent.appendChild(button);
-    this.log('✅ Button added successfully');
   }
   
   async fillField(input) {
-    this.log('🔄 Attempting to fill field:', input.name || input.placeholder);
-    
     const fieldType = this.detectFieldType(input);
-    this.log('🏷️ Detected field type:', fieldType);
+    this.log('🔄 Filling field - Type:', fieldType);
     
-    // First, try to fill with stored data
-    const storedValue = this.getStoredValue(fieldType);
-    
-    if (storedValue) {
-      this.log('💾 Using stored value:', storedValue);
-      this.setInputValue(input, storedValue);
-      return;
-    }
-    
-    // If no stored data and AI is enabled, try AI suggestion
-    if (this.shouldUseAI(fieldType)) {
-      this.log('🤖 Trying AI suggestion for field type:', fieldType);
+    if (this.isBasicProfileField(fieldType)) {
+      this.log('👤 Using PROFILE data for:', fieldType);
+      this.log('📋 Current profile data:', this.userProfile);
+      
+      const storedValue = this.getStoredValue(fieldType);
+      this.log('💾 Retrieved stored value:', storedValue || 'EMPTY');
+      
+      if (storedValue && storedValue.trim()) {
+        this.log('✅ Using profile value:', storedValue);
+        this.setInputValue(input, storedValue);
+        return;
+      } else {
+        // Try to refresh profile data
+        this.log('🔄 No stored value found, refreshing profile...');
+        this.userProfile = await this.getUserProfile();
+        
+        const refreshedValue = this.getStoredValue(fieldType);
+        if (refreshedValue && refreshedValue.trim()) {
+          this.log('✅ Using refreshed profile value:', refreshedValue);
+          this.setInputValue(input, refreshedValue);
+          return;
+        } else {
+          throw new Error(`No profile data saved for ${fieldType}. Please fill your profile in the extension options.`);
+        }
+      }
+    } 
+    else if (this.shouldUseAI(fieldType)) {
+      this.log('🤖 Using AI generation for:', fieldType);
       
       try {
         const context = this.getFieldContext(input);
@@ -210,7 +245,7 @@ class FormFiller {
         }
         
         if (response && response.suggestion) {
-          this.log('✨ AI suggestion received:', response.suggestion);
+          this.log('✨ AI suggestion received');
           this.setInputValue(input, response.suggestion);
           return;
         }
@@ -219,187 +254,239 @@ class FormFiller {
           throw new Error(response.error);
         }
         
+        throw new Error('No AI response received');
+        
       } catch (error) {
-        this.log('🚫 AI suggestion failed:', error.message);
-        // Fall back to generic message
-        this.setInputValue(input, this.getGenericValue(fieldType));
+        this.log('🚫 AI failed, using generic:', error.message);
+        const genericValue = this.getGenericValue(fieldType);
+        if (genericValue) {
+          this.setInputValue(input, genericValue);
+        } else {
+          throw error;
+        }
       }
-    } else {
-      // Use generic fallback
-      const genericValue = this.getGenericValue(fieldType);
-      if (genericValue) {
-        this.log('📝 Using generic value:', genericValue);
-        this.setInputValue(input, genericValue);
-      } else {
-        throw new Error(`No value available for field type: ${fieldType}`);
-      }
+    } 
+    else {
+      this.log('❓ Unknown field type, using generic');
+      const genericValue = this.getGenericValue('general');
+      this.setInputValue(input, genericValue);
     }
-  }
-  
-  setInputValue(input, value) {
-    // Clear the field first
-    input.value = '';
-    
-    // Set the new value
-    input.value = value;
-    
-    // Trigger all relevant events to ensure the page knows the value changed
-    const events = ['input', 'change', 'keyup', 'blur'];
-    events.forEach(eventType => {
-      const event = new Event(eventType, { bubbles: true, cancelable: true });
-      input.dispatchEvent(event);
-    });
-    
-    // Also try React-style events for modern web apps
-    try {
-      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-      nativeInputValueSetter.call(input, value);
-      
-      const inputEvent = new Event('input', { bubbles: true });
-      input.dispatchEvent(inputEvent);
-    } catch (e) {
-      // Ignore errors, fallback to regular method
-    }
-    
-    this.log('✅ Value set successfully:', value);
   }
   
   detectFieldType(input) {
     const name = (input.name || '').toLowerCase();
     const placeholder = (input.placeholder || '').toLowerCase();
-    const id = (input.id || '').toLowerCase();
+    const id = (input.id || '').toLowerCase(); 
     const label = this.getFieldLabel(input)?.toLowerCase() || '';
+    const tagName = input.tagName.toLowerCase();
+    const inputType = (input.type || 'text').toLowerCase();
     
     const allText = `${name} ${placeholder} ${id} ${label}`;
     
-    this.log('🔍 Field detection text:', allText);
+    // Input type-based detection
+    if (inputType === 'email') return 'email';
+    if (inputType === 'tel') return 'phone';
+    if (inputType === 'url') return 'linkedin';
     
-    // Email detection
-    if (input.type === 'email' || allText.includes('email') || allText.includes('e-mail')) {
-      return 'email';
-    }
+    // Exact keyword matching
+    if (this.containsExactKeyword(allText, ['email', 'e-mail', 'mail'])) return 'email';
+    if (this.containsExactKeyword(allText, ['phone', 'mobile', 'tel', 'telephone', 'contact number'])) return 'phone';
     
-    // Phone detection
-    if (input.type === 'tel' || allText.includes('phone') || allText.includes('mobile') || allText.includes('tel')) {
-      return 'phone';
-    }
+    // Bio detection (before name)
+    if (this.isBioField(allText, tagName)) return 'bio';
     
-    // Name detection
-    if (allText.includes('full name') || allText.includes('fullname') || 
-        (allText.includes('name') && !allText.includes('user') && !allText.includes('file'))) {
-      return 'name';
-    }
+    // Name detection  
+    if (this.isNameField(allText) && !this.isBioField(allText, tagName)) return 'name';
     
-    // Address detection
-    if (allText.includes('address') || allText.includes('street') || allText.includes('location')) {
-      return 'address';
-    }
+    // Other AI fields
+    if (this.isMessageField(allText)) return 'message';
+    if (this.isReasonField(allText)) return 'reason';
     
-    // Company detection
-    if (allText.includes('company') || allText.includes('organization') || allText.includes('employer')) {
-      return 'company';
-    }
+    // Other profile fields
+    if (this.containsExactKeyword(allText, ['company', 'organization', 'employer', 'workplace'])) return 'company';
+    if (this.containsExactKeyword(allText, ['position', 'job title', 'title', 'role', 'occupation'])) return 'position';
+    if (this.containsExactKeyword(allText, ['address', 'street', 'location', 'city', 'zip'])) return 'address';
+    if (this.containsExactKeyword(allText, ['linkedin', 'profile url', 'social profile'])) return 'linkedin';
     
-    // Position/Job detection
-    if (allText.includes('position') || allText.includes('job') || allText.includes('title') || allText.includes('role')) {
-      return 'position';
-    }
+    // Experience and descriptions
+    if (this.containsExactKeyword(allText, ['experience', 'background', 'history'])) return 'experience';
+    if (this.containsExactKeyword(allText, ['description', 'describe', 'details'])) return 'description';
     
-    // LinkedIn detection
-    if (allText.includes('linkedin') || allText.includes('profile url')) {
-      return 'linkedin';
-    }
-    
-    // Bio/About detection
-    if (input.tagName.toLowerCase() === 'textarea' || 
-        allText.includes('bio') || allText.includes('about') || allText.includes('description')) {
-      return 'bio';
-    }
-    
-    // Message/Comment detection
-    if (allText.includes('message') || allText.includes('comment') || allText.includes('reason') || allText.includes('note')) {
-      return 'message';
-    }
+    // Textarea fallback
+    if (tagName === 'textarea' && allText.length > 5) return 'general_ai';
     
     return 'general';
   }
   
-  getFieldLabel(input) {
-    // Try multiple methods to find the label
+  containsExactKeyword(text, keywords) {
+    return keywords.some(keyword => {
+      const regex = new RegExp(`\\b${keyword}\\b`, 'i');
+      return regex.test(text);
+    });
+  }
+  
+  isBioField(text, tagName) {
+    const bioKeywords = [
+      'bio', 'about', 'about me', 'about yourself', 'about you',
+      'profile', 'introduction', 'personal statement', 'summary',
+      'tell us about', 'describe yourself', 'personal info',
+      'professional summary', 'cover letter'
+    ];
     
-    // Method 1: for attribute
+    return this.containsExactKeyword(text, bioKeywords);
+  }
+  
+  isNameField(text) {
+    const nameKeywords = ['full name', 'fullname', 'first name', 'last name', 'your name'];
+    return this.containsExactKeyword(text, nameKeywords) ||
+           (text.includes('name') && 
+            !text.includes('username') && 
+            !text.includes('filename') &&
+            !text.includes('company') &&
+            !text.includes('domain'));
+  }
+  
+  isMessageField(text) {
+    const messageKeywords = [
+      'message', 'comment', 'comments', 'additional', 'note', 'notes',
+      'remarks', 'feedback', 'thoughts', 'anything else', 'other'
+    ];
+    return this.containsExactKeyword(text, messageKeywords);
+  }
+  
+  isReasonField(text) {
+    const reasonKeywords = [
+      'reason', 'why', 'motivation', 'interested', 'apply',
+      'motivate', 'inspire', 'purpose', 'because', 'goal'
+    ];
+    return this.containsExactKeyword(text, reasonKeywords);
+  }
+  
+  isBasicProfileField(fieldType) {
+    const basicFields = ['name', 'email', 'phone', 'address', 'company', 'position', 'linkedin'];
+    return basicFields.includes(fieldType);
+  }
+  
+  shouldUseAI(fieldType) {
+    const aiFields = ['bio', 'message', 'reason', 'experience', 'description', 'objective', 'general_ai'];
+    return aiFields.includes(fieldType);
+  }
+  
+  getFieldLabel(input) {
     if (input.id) {
       const label = document.querySelector(`label[for="${input.id}"]`);
       if (label) return label.textContent.trim();
     }
     
-    // Method 2: parent label
     const parentLabel = input.closest('label');
     if (parentLabel) return parentLabel.textContent.trim();
     
-    // Method 3: previous sibling
-    let sibling = input.previousElementSibling;
-    if (sibling && sibling.tagName === 'LABEL') {
-      return sibling.textContent.trim();
-    }
-    
-    // Method 4: look for nearby text elements
-    const parent = input.parentElement;
-    const textElements = parent.querySelectorAll('label, span, div, p');
-    for (let el of textElements) {
-      if (el !== input && el.textContent.trim().length > 0 && el.textContent.trim().length < 100) {
-        return el.textContent.trim();
+    let prev = input.previousElementSibling;
+    while (prev) {
+      if (prev.tagName === 'LABEL') {
+        return prev.textContent.trim();
       }
+      prev = prev.previousElementSibling;
     }
     
     return '';
   }
   
   getFieldContext(input) {
-    const form = input.closest('form');
-    const formTitle = form?.querySelector('h1, h2, h3, h4, h5, h6')?.textContent || '';
     const pageTitle = document.title;
     const label = this.getFieldLabel(input);
+    const fieldType = this.detectFieldType(input);
     
-    return `Page: ${pageTitle}, Form: ${formTitle}, Label: ${label}`.substring(0, 200);
+    return `Page: ${pageTitle}, Label: ${label}, Field: ${fieldType}`.substring(0, 200);
   }
   
   getStoredValue(fieldType) {
     const profile = this.userProfile;
     
-    switch (fieldType) {
-      case 'name': return profile.name || '';
-      case 'email': return profile.email || '';
-      case 'phone': return profile.phone || '';
-      case 'address': return profile.address || '';
-      case 'company': return profile.company || '';
-      case 'position': return profile.position || '';
-      case 'linkedin': return profile.linkedin || '';
-      default: return '';
+    this.log('🔍 Getting stored value for:', fieldType);
+    this.log('📋 From profile:', profile);
+    
+    if (!profile || typeof profile !== 'object') {
+      this.log('⚠️ No valid profile object');
+      return '';
     }
-  }
-  
-  shouldUseAI(fieldType) {
-    // Use AI for fields that benefit from generated content
-    return ['bio', 'message', 'general'].includes(fieldType);
+    
+    let value = '';
+    
+    switch (fieldType) {
+      case 'name': 
+        value = profile.name || '';
+        break;
+      case 'email': 
+        value = profile.email || '';
+        break;
+      case 'phone': 
+        value = profile.phone || '';
+        break;
+      case 'address': 
+        value = profile.address || '';
+        break;
+      case 'company': 
+        value = profile.company || '';
+        break;
+      case 'position': 
+        value = profile.position || '';
+        break;
+      case 'linkedin': 
+        value = profile.linkedin || '';
+        break;
+      default: 
+        this.log('⚠️ No mapping for field type:', fieldType);
+        value = '';
+    }
+    
+    this.log(`📤 Stored value for ${fieldType}:`, value || 'EMPTY');
+    return value;
   }
   
   getGenericValue(fieldType) {
     const genericValues = {
-      bio: 'Experienced professional with a passion for excellence and continuous learning.',
-      message: 'Thank you for your consideration. I look forward to hearing from you.',
-      general: 'Please see my profile for details.',
-      linkedin: 'https://linkedin.com/in/yourprofile'
+      bio: 'I am a dedicated professional with a passion for excellence and continuous learning. I enjoy tackling challenging projects and collaborating with diverse teams to achieve outstanding results.',
+      message: 'Thank you for considering my application. I look forward to the opportunity to discuss how I can contribute to your organization.',
+      reason: 'I am genuinely interested in this opportunity because it aligns with my professional goals and allows me to utilize my skills effectively.',
+      experience: 'I have gained valuable experience through various projects and roles, developing strong analytical and problem-solving skills.',
+      description: 'This represents an innovative approach combining best practices with creative solutions.',
+      general_ai: 'I am excited about this opportunity and believe my background makes me a strong candidate.',
+      general: 'Please see my profile for additional details.'
     };
     
-    return genericValues[fieldType] || '';
+    return genericValues[fieldType] || genericValues.general;
   }
   
-  // Methods for popup communication
+  setInputValue(input, value) {
+    this.log('📝 Setting input value:', value.substring(0, 50) + (value.length > 50 ? '...' : ''));
+    
+    input.focus();
+    input.value = '';
+    input.value = value;
+    
+    const events = ['input', 'change', 'keyup', 'blur'];
+    events.forEach(eventType => {
+      const event = new Event(eventType, { bubbles: true });
+      input.dispatchEvent(event);
+    });
+    
+    // React compatibility
+    try {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      descriptor.set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch (e) {
+      // Ignore
+    }
+    
+    this.log('✅ Value set successfully');
+  }
+  
+  // Communication methods
   countForms() {
     const forms = document.querySelectorAll('form');
     const inputs = document.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], textarea, input:not([type])');
-    
     return {
       forms: forms.length,
       inputs: inputs.length,
@@ -413,11 +500,10 @@ class FormFiller {
     
     for (let input of inputs) {
       try {
-        if (input.value.trim() === '') { // Only fill empty fields
+        if (input.value.trim() === '' && input.type !== 'hidden') {
           await this.fillField(input);
           filledCount++;
-          // Small delay between fills
-          await new Promise(resolve => setTimeout(resolve, 100));
+          await new Promise(resolve => setTimeout(resolve, 300));
         }
       } catch (error) {
         this.log('❌ Error filling field:', error);
@@ -429,11 +515,11 @@ class FormFiller {
   
   clearAllFields() {
     const inputs = document.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], textarea, input:not([type])');
-    
     inputs.forEach(input => {
-      this.setInputValue(input, '');
+      if (input.type !== 'hidden') {
+        this.setInputValue(input, '');
+      }
     });
-    
     return { cleared: inputs.length };
   }
   
@@ -454,7 +540,7 @@ class FormFiller {
       });
       
       if (shouldRescan) {
-        this.log('🔄 Page changed, rescanning forms...');
+        this.log('🔄 Page changed, rescanning...');
         setTimeout(() => this.scanForForms(), 500);
       }
     });
@@ -466,12 +552,9 @@ class FormFiller {
   }
 }
 
-// Message listener for popup communication
+// Message listener
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log('📨 Content script received message:', request);
-  
   if (!window.formFillerInstance) {
-    console.log('⚠️ FormFiller instance not found, creating new one...');
     window.formFillerInstance = new FormFiller();
   }
   
@@ -480,25 +563,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   switch (request.action) {
     case 'countForms':
       const count = filler.countForms();
-      console.log('📊 Form count:', count);
       sendResponse({ count: count.total });
       break;
       
     case 'fillAllForms':
       filler.fillAllForms()
-        .then(result => {
-          console.log('✅ Fill all forms result:', result);
-          sendResponse({ success: true, result });
-        })
-        .catch(error => {
-          console.error('❌ Fill all forms error:', error);
-          sendResponse({ success: false, error: error.message });
-        });
-      return true; // Keep message channel open
+        .then(result => sendResponse({ success: true, result }))
+        .catch(error => sendResponse({ success: false, error: error.message }));
+      return true;
       
     case 'clearAllFields':
       const clearResult = filler.clearAllFields();
-      console.log('🗑️ Clear all fields result:', clearResult);
       sendResponse({ success: true, result: clearResult });
       break;
       
@@ -507,13 +582,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 });
 
-// Initialize the form filler when page loads
-let formFillerInstance;
-
+// Initialize
 const initFormFiller = () => {
-  console.log('🎯 Initializing FormFiller...');
-  formFillerInstance = new FormFiller();
-  window.formFillerInstance = formFillerInstance;
+  console.log('🎯 Initializing PROFILE-FIXED FormFiller...');
+  window.formFillerInstance = new FormFiller();
 };
 
 if (document.readyState === 'loading') {

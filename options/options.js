@@ -1,6 +1,6 @@
-// Complete fixed options.js with profile saving and updated Groq model
+// options.js - Fixed profile saving and bio field detection
 document.addEventListener('DOMContentLoaded', () => {
-  console.log('🎯 Options page loaded');
+  console.log('🎯 Options page loaded - Fixed version');
   const options = new OptionsController();
   options.init();
 });
@@ -29,10 +29,10 @@ class OptionsController {
     this.testConnectionBtn = document.getElementById('testConnection');
     this.status = document.getElementById('status');
     
-    console.log('📋 DOM elements initialized:', {
+    console.log('📋 DOM elements check:', {
       profileForm: !!this.profileForm,
-      aiForm: !!this.aiForm,
       nameField: !!this.nameField,
+      aiForm: !!this.aiForm,
       aiEnabledField: !!this.aiEnabledField
     });
   }
@@ -41,48 +41,88 @@ class OptionsController {
     await this.loadSettings();
     this.bindEvents();
     this.updateProviderVisibility();
-    await this.debugCurrentSettings();
+    
+    // Add save buttons if they don't exist or aren't working
+    this.ensureSaveButtons();
   }
   
-  async debugCurrentSettings() {
-    const profileData = await this.getStorageData('userProfile');
-    const aiData = await this.getStorageData('aiSettings');
+  ensureSaveButtons() {
+    // Make sure save buttons work properly
+    const profileSaveBtn = document.querySelector('#profileForm button[type="submit"], #profileForm .btn-primary');
+    const aiSaveBtn = document.querySelector('#aiForm button[type="submit"], #aiForm .btn-primary');
     
-    console.log('🔍 Current storage state:', {
-      profile: profileData,
-      ai: aiData
-    });
+    if (profileSaveBtn) {
+      console.log('👤 Profile save button found');
+      profileSaveBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        console.log('💾 Profile save button clicked');
+        this.saveProfile();
+      });
+    } else {
+      console.warn('⚠️ Profile save button not found');
+    }
+    
+    if (aiSaveBtn) {
+      console.log('🤖 AI save button found');
+      aiSaveBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        console.log('💾 AI save button clicked');
+        this.saveAISettings();
+      });
+    } else {
+      console.warn('⚠️ AI save button not found');
+    }
   }
   
   async loadSettings() {
     try {
       console.log('📥 Loading settings...');
       
-      // Load profile data
+      // Load profile data with better error handling
       const profileData = await this.getStorageData('userProfile');
-      const profile = profileData.userProfile || profileData || {};
+      console.log('👤 Raw profile data from storage:', profileData);
       
-      console.log('👤 Loading profile:', profile);
+      // Handle different storage formats
+      let profile = {};
+      if (profileData && profileData.userProfile) {
+        profile = profileData.userProfile;
+      } else if (profileData && typeof profileData === 'object') {
+        // Check if profileData itself contains profile fields
+        if (profileData.name || profileData.email || profileData.phone) {
+          profile = profileData;
+        }
+      }
       
-      this.nameField.value = profile.name || '';
-      this.emailField.value = profile.email || '';
-      this.phoneField.value = profile.phone || '';
-      this.addressField.value = profile.address || '';
-      this.companyField.value = profile.company || '';
-      this.positionField.value = profile.position || '';
-      this.linkedinField.value = profile.linkedin || '';
+      console.log('👤 Processed profile data:', profile);
+      
+      // Set profile fields with safety checks
+      if (this.nameField) this.nameField.value = profile.name || '';
+      if (this.emailField) this.emailField.value = profile.email || '';
+      if (this.phoneField) this.phoneField.value = profile.phone || '';
+      if (this.addressField) this.addressField.value = profile.address || '';
+      if (this.companyField) this.companyField.value = profile.company || '';
+      if (this.positionField) this.positionField.value = profile.position || '';
+      if (this.linkedinField) this.linkedinField.value = profile.linkedin || '';
       
       // Load AI settings
       const aiData = await this.getStorageData('aiSettings');
-      const aiSettings = aiData.aiSettings || aiData || {};
+      console.log('🤖 Raw AI data from storage:', aiData);
       
-      console.log('🤖 Loading AI settings:', aiSettings);
+      let aiSettings = {};
+      if (aiData && aiData.aiSettings) {
+        aiSettings = aiData.aiSettings;
+      } else if (aiData && typeof aiData === 'object') {
+        aiSettings = aiData;
+      }
       
-      this.aiEnabledField.checked = aiSettings.enabled || false;
-      this.aiProviderField.value = aiSettings.provider || 'groq';
-      this.groqKeyField.value = aiSettings.groqKey || '';
-      this.geminiKeyField.value = aiSettings.geminiKey || '';
-      this.openaiKeyField.value = aiSettings.openaiKey || '';
+      console.log('🤖 Processed AI settings:', aiSettings);
+      
+      // Set AI fields with safety checks
+      if (this.aiEnabledField) this.aiEnabledField.checked = aiSettings.enabled || false;
+      if (this.aiProviderField) this.aiProviderField.value = aiSettings.provider || 'groq';
+      if (this.groqKeyField) this.groqKeyField.value = aiSettings.groqKey || '';
+      if (this.geminiKeyField) this.geminiKeyField.value = aiSettings.geminiKey || '';
+      if (this.openaiKeyField) this.openaiKeyField.value = aiSettings.openaiKey || '';
       
       console.log('✅ All settings loaded successfully');
       
@@ -93,47 +133,84 @@ class OptionsController {
   }
   
   bindEvents() {
-    // Profile form submission
-    this.profileForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      console.log('💾 Profile form submitted');
-      this.saveProfile();
-    });
+    // Profile form submission with multiple handlers
+    if (this.profileForm) {
+      this.profileForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        console.log('💾 Profile form submitted via form event');
+        this.saveProfile();
+      });
+      
+      // Also handle direct button clicks
+      const profileSaveBtn = this.profileForm.querySelector('button[type="submit"], .btn-primary');
+      if (profileSaveBtn) {
+        profileSaveBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          console.log('💾 Profile save button clicked directly');
+          this.saveProfile();
+        });
+      }
+    }
     
-    // AI form submission
-    this.aiForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      console.log('🤖 AI form submitted');
-      this.saveAISettings();
-    });
+    // AI form submission with multiple handlers
+    if (this.aiForm) {
+      this.aiForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        console.log('🤖 AI form submitted via form event');
+        this.saveAISettings();
+      });
+      
+      // Also handle direct button clicks
+      const aiSaveBtn = this.aiForm.querySelector('button[type="submit"], .btn-primary');
+      if (aiSaveBtn && aiSaveBtn !== this.testConnectionBtn) {
+        aiSaveBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          console.log('🤖 AI save button clicked directly');
+          this.saveAISettings();
+        });
+      }
+    }
     
     // Provider selection change
-    this.aiProviderField.addEventListener('change', () => {
-      console.log('🔄 Provider changed to:', this.aiProviderField.value);
-      this.updateProviderVisibility();
-    });
+    if (this.aiProviderField) {
+      this.aiProviderField.addEventListener('change', () => {
+        console.log('🔄 Provider changed to:', this.aiProviderField.value);
+        this.updateProviderVisibility();
+      });
+    }
     
     // Test connection
-    this.testConnectionBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      console.log('🧪 Test connection clicked');
-      this.testAIConnection();
-    });
+    if (this.testConnectionBtn) {
+      this.testConnectionBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('🧪 Test connection clicked');
+        this.testAIConnection();
+      });
+    }
     
     // Debug logging for form interactions
-    this.aiEnabledField.addEventListener('change', () => {
-      console.log('🎛️ AI enabled changed to:', this.aiEnabledField.checked);
-    });
+    if (this.aiEnabledField) {
+      this.aiEnabledField.addEventListener('change', () => {
+        console.log('🎛️ AI enabled changed to:', this.aiEnabledField.checked);
+      });
+    }
     
     // Log profile field changes
     [this.nameField, this.emailField, this.phoneField].forEach(field => {
-      field.addEventListener('input', () => {
-        console.log(`📝 ${field.id} updated:`, field.value ? 'SET' : 'EMPTY');
-      });
+      if (field) {
+        field.addEventListener('input', () => {
+          console.log(`📝 ${field.id} updated:`, field.value ? 'SET' : 'EMPTY');
+        });
+      }
     });
   }
   
   updateProviderVisibility() {
+    if (!this.aiProviderField) return;
+    
     const provider = this.aiProviderField.value;
     console.log('👁️ Updating visibility for provider:', provider);
     
@@ -149,28 +226,45 @@ class OptionsController {
   
   async saveProfile() {
     try {
-      console.log('💾 Saving profile...');
+      console.log('💾 Starting profile save...');
       
+      // Gather profile data with validation
       const profile = {
-        name: this.nameField.value.trim(),
-        email: this.emailField.value.trim(),
-        phone: this.phoneField.value.trim(),
-        address: this.addressField.value.trim(),
-        company: this.companyField.value.trim(),
-        position: this.positionField.value.trim(),
-        linkedin: this.linkedinField.value.trim()
+        name: this.nameField ? this.nameField.value.trim() : '',
+        email: this.emailField ? this.emailField.value.trim() : '',
+        phone: this.phoneField ? this.phoneField.value.trim() : '',
+        address: this.addressField ? this.addressField.value.trim() : '',
+        company: this.companyField ? this.companyField.value.trim() : '',
+        position: this.positionField ? this.positionField.value.trim() : '',
+        linkedin: this.linkedinField ? this.linkedinField.value.trim() : ''
       };
       
-      console.log('📤 Profile to save:', profile);
+      console.log('📤 Profile data to save:', profile);
       
-      // Save to storage
-      await chrome.storage.local.set({ userProfile: profile });
+      // Validate that we have at least some data
+      const hasData = Object.values(profile).some(value => value.length > 0);
+      if (!hasData) {
+        throw new Error('Please fill in at least one field');
+      }
       
-      // Verify it was saved
+      // Save to storage with explicit key
+      await this.setStorageData('userProfile', profile);
+      console.log('💾 Profile saved to storage');
+      
+      // Verify it was saved correctly
       const verification = await this.getStorageData('userProfile');
-      console.log('✅ Profile verification:', verification);
+      console.log('✅ Profile save verification:', verification);
       
-      this.showStatus('✅ Profile saved successfully! 👤', 'success');
+      // Check if verification matches what we saved
+      const savedProfile = verification.userProfile || verification;
+      const savedCorrectly = savedProfile.name === profile.name && savedProfile.email === profile.email;
+      
+      if (savedCorrectly) {
+        this.showStatus('✅ Profile saved successfully! 👤', 'success');
+      } else {
+        console.warn('⚠️ Profile save verification failed:', { expected: profile, actual: savedProfile });
+        this.showStatus('⚠️ Profile may not have saved correctly', 'error');
+      }
       
     } catch (error) {
       console.error('❌ Failed to save profile:', error);
@@ -180,14 +274,14 @@ class OptionsController {
   
   async saveAISettings() {
     try {
-      console.log('🤖 Saving AI settings...');
+      console.log('🤖 Starting AI settings save...');
       
       const aiSettings = {
-        enabled: this.aiEnabledField.checked,
-        provider: this.aiProviderField.value,
-        groqKey: this.groqKeyField.value.trim(),
-        geminiKey: this.geminiKeyField.value.trim(),
-        openaiKey: this.openaiKeyField.value.trim()
+        enabled: this.aiEnabledField ? this.aiEnabledField.checked : false,
+        provider: this.aiProviderField ? this.aiProviderField.value : 'groq',
+        groqKey: this.groqKeyField ? this.groqKeyField.value.trim() : '',
+        geminiKey: this.geminiKeyField ? this.geminiKeyField.value.trim() : '',
+        openaiKey: this.openaiKeyField ? this.openaiKeyField.value.trim() : ''
       };
       
       console.log('📤 AI settings to save:', {
@@ -198,11 +292,12 @@ class OptionsController {
       });
       
       // Save to storage
-      await chrome.storage.local.set({ aiSettings });
+      await this.setStorageData('aiSettings', aiSettings);
+      console.log('💾 AI settings saved to storage');
       
       // Verify it was saved
       const verification = await this.getStorageData('aiSettings');
-      console.log('✅ AI settings verification:', verification);
+      console.log('✅ AI settings save verification:', verification);
       
       this.showStatus('✅ AI settings saved successfully! 🤖', 'success');
       
@@ -213,6 +308,11 @@ class OptionsController {
   }
   
   async testAIConnection() {
+    if (!this.aiProviderField) {
+      this.showStatus('❌ Provider field not found', 'error');
+      return;
+    }
+    
     const provider = this.aiProviderField.value;
     
     console.log(`🧪 Testing ${provider} connection...`);
@@ -220,13 +320,13 @@ class OptionsController {
     let apiKey = '';
     switch (provider) {
       case 'groq':
-        apiKey = this.groqKeyField.value.trim();
+        apiKey = this.groqKeyField ? this.groqKeyField.value.trim() : '';
         break;
       case 'gemini':
-        apiKey = this.geminiKeyField.value.trim();
+        apiKey = this.geminiKeyField ? this.geminiKeyField.value.trim() : '';
         break;
       case 'openai':
-        apiKey = this.openaiKeyField.value.trim();
+        apiKey = this.openaiKeyField ? this.openaiKeyField.value.trim() : '';
         break;
     }
     
@@ -268,9 +368,8 @@ class OptionsController {
   }
   
   async testGroq(apiKey) {
-    console.log('🚀 Testing Groq connection with updated model...');
+    console.log('🚀 Testing Groq connection...');
     
-    // Using the new recommended model
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -278,7 +377,7 @@ class OptionsController {
         'Authorization': `Bearer ${apiKey}`
       },
       body: JSON.stringify({
-        model: 'llama-3.1-8b-instant', // Updated model name
+        model: 'llama-3.1-8b-instant',
         messages: [
           {
             role: 'user',
@@ -343,7 +442,7 @@ class OptionsController {
     const message = data.candidates[0].content.parts[0].text;
     console.log('🎯 Gemini test response:', message);
     
-    return 'Gemini connection successful! 🎯 Student Pro Active';
+    return 'Gemini connection successful! 🎯';
   }
   
   async testOpenAI(apiKey) {
@@ -383,13 +482,29 @@ class OptionsController {
     return 'OpenAI connection successful! 💰';
   }
   
+  // Storage helper methods
+  setStorageData(key, value) {
+    return new Promise((resolve, reject) => {
+      chrome.storage.local.set({ [key]: value }, () => {
+        if (chrome.runtime.lastError) {
+          console.error('Storage set error:', chrome.runtime.lastError);
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          console.log(`💾 Storage set successful for key: ${key}`);
+          resolve();
+        }
+      });
+    });
+  }
+  
   getStorageData(key) {
     return new Promise((resolve) => {
       chrome.storage.local.get(key, (data) => {
         if (chrome.runtime.lastError) {
-          console.error('Storage error:', chrome.runtime.lastError);
+          console.error('Storage get error:', chrome.runtime.lastError);
           resolve({});
         } else {
+          console.log(`📥 Storage get successful for key: ${key}`, data);
           resolve(data);
         }
       });
@@ -399,13 +514,15 @@ class OptionsController {
   showStatus(message, type = 'info') {
     console.log(`📢 Status: ${message} (${type})`);
     
-    this.status.textContent = message;
-    this.status.className = `status ${type}`;
-    this.status.style.display = 'block';
-    
-    // Auto-hide after 5 seconds
-    setTimeout(() => {
-      this.status.style.display = 'none';
-    }, 5000);
+    if (this.status) {
+      this.status.textContent = message;
+      this.status.className = `status ${type}`;
+      this.status.style.display = 'block';
+      
+      // Auto-hide after 5 seconds
+      setTimeout(() => {
+        this.status.style.display = 'none';
+      }, 5000);
+    }
   }
 }

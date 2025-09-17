@@ -1,5 +1,5 @@
-// background.js - Fixed with updated Groq model
-console.log('🤖 Auto Form Filler background script loaded');
+// background.js - Fixed profile retrieval
+console.log('🤖 Auto Form Filler background script - FIXED PROFILE VERSION');
 
 // Handle extension installation
 chrome.runtime.onInstalled.addListener(() => {
@@ -22,26 +22,46 @@ chrome.runtime.onInstalled.addListener(() => {
       groqKey: '',
       geminiKey: '',
       openaiKey: ''
-    },
-    usageStats: {
-      formsFilledToday: 0,
-      aiSuggestionsUsed: 0,
-      lastResetDate: new Date().toDateString()
     }
   });
 });
 
-// Listen for messages from content script or popup
+// Listen for messages - FIXED PROFILE HANDLING
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log('📨 Background received message:', request.action);
   
   if (request.action === 'getProfile') {
-    chrome.storage.local.get('userProfile', (data) => {
-      const profile = data.userProfile || {};
-      console.log('👤 Sending profile:', profile);
+    console.log('👤 Getting profile data...');
+    
+    chrome.storage.local.get(['userProfile'], (data) => {
+      if (chrome.runtime.lastError) {
+        console.error('❌ Storage error:', chrome.runtime.lastError);
+        sendResponse({});
+        return;
+      }
+      
+      console.log('📦 Raw storage data:', data);
+      
+      // Handle different storage formats
+      let profile = {};
+      
+      if (data && data.userProfile) {
+        profile = data.userProfile;
+        console.log('✅ Found userProfile key:', profile);
+      } else if (data && typeof data === 'object') {
+        // Check if data itself contains profile fields
+        const hasProfileFields = data.name || data.email || data.phone || data.company;
+        if (hasProfileFields) {
+          profile = data;
+          console.log('✅ Found profile in root data:', profile);
+        }
+      }
+      
+      console.log('👤 Sending profile to content script:', profile);
       sendResponse(profile);
     });
-    return true;
+    
+    return true; // Keep message channel open
   }
   
   if (request.action === 'generateAISuggestion') {
@@ -49,8 +69,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     
     generateAISuggestion(request.fieldType, request.context)
       .then(suggestion => {
-        console.log('✅ AI suggestion generated:', suggestion.substring(0, 50) + '...');
-        updateAIUsageStats();
+        console.log('✅ AI suggestion generated');
         sendResponse({ suggestion });
       })
       .catch(error => {
@@ -60,24 +79,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
   
-  if (request.action === 'updateFormStats') {
-    updateFormStats(request.count || 1);
-    sendResponse({ success: true });
+  // Debug action to check storage
+  if (request.action === 'debugStorage') {
+    chrome.storage.local.get(null, (allData) => {
+      console.log('🔍 ALL STORAGE DATA:', allData);
+      sendResponse(allData);
+    });
     return true;
   }
 });
 
 async function generateAISuggestion(fieldType, context) {
   try {
-    // Get AI settings
     const settings = await getStorageData('aiSettings');
     const aiSettings = settings.aiSettings || settings || {};
-    
-    console.log('🔧 AI settings check:', {
-      enabled: aiSettings.enabled,
-      provider: aiSettings.provider,
-      hasGroqKey: !!aiSettings.groqKey
-    });
     
     if (!aiSettings.enabled) {
       throw new Error('AI suggestions are disabled');
@@ -104,9 +119,8 @@ async function generateAISuggestion(fieldType, context) {
       throw new Error(`${provider} API key not configured`);
     }
     
-    console.log(`🤖 Generating ${fieldType} suggestion using ${provider}`);
+    console.log(`🤖 Using ${provider} for ${fieldType}`);
     
-    // Generate suggestion based on provider
     switch (provider) {
       case 'groq':
         return await generateGroqSuggestion(apiKey, fieldType, context);
@@ -119,14 +133,12 @@ async function generateAISuggestion(fieldType, context) {
     }
     
   } catch (error) {
-    console.error('❌ AI suggestion generation failed:', error);
+    console.error('❌ AI generation failed:', error);
     throw error;
   }
 }
 
 async function generateGroqSuggestion(apiKey, fieldType, context) {
-  console.log('🚀 Using Groq with updated model...');
-  
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -134,7 +146,7 @@ async function generateGroqSuggestion(apiKey, fieldType, context) {
       'Authorization': `Bearer ${apiKey}`
     },
     body: JSON.stringify({
-      model: 'llama-3.1-8b-instant', // Updated model name
+      model: 'llama-3.1-8b-instant',
       messages: [
         {
           role: 'system',
@@ -153,20 +165,14 @@ async function generateGroqSuggestion(apiKey, fieldType, context) {
   
   if (!response.ok) {
     const error = await response.json();
-    console.error('❌ Groq API error:', error);
     throw new Error(error.error?.message || `Groq API error: ${response.status}`);
   }
   
   const data = await response.json();
-  const suggestion = data.choices[0].message.content.trim();
-  
-  console.log('✨ Groq suggestion generated');
-  return suggestion;
+  return data.choices[0].message.content.trim();
 }
 
 async function generateGeminiSuggestion(apiKey, fieldType, context) {
-  console.log('🎯 Using Gemini...');
-  
   const prompt = getSystemPrompt() + '\n\n' + createPrompt(fieldType, context);
   
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
@@ -191,14 +197,13 @@ async function generateGeminiSuggestion(apiKey, fieldType, context) {
   
   if (!response.ok) {
     const error = await response.json();
-    console.error('❌ Gemini API error:', error);
     throw new Error(error.error?.message || `Gemini API error: ${response.status}`);
   }
   
   const data = await response.json();
   
   if (!data.candidates || data.candidates.length === 0) {
-    throw new Error('No response generated by Gemini');
+    throw new Error('No response from Gemini');
   }
   
   const content = data.candidates[0].content;
@@ -206,14 +211,10 @@ async function generateGeminiSuggestion(apiKey, fieldType, context) {
     throw new Error('Empty response from Gemini');
   }
   
-  const suggestion = content.parts[0].text.trim();
-  console.log('✨ Gemini suggestion generated');
-  return suggestion;
+  return content.parts[0].text.trim();
 }
 
 async function generateOpenAISuggestion(apiKey, fieldType, context) {
-  console.log('💰 Using OpenAI...');
-  
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -239,15 +240,11 @@ async function generateOpenAISuggestion(apiKey, fieldType, context) {
   
   if (!response.ok) {
     const error = await response.json();
-    console.error('❌ OpenAI API error:', error);
     throw new Error(error.error?.message || `OpenAI API error: ${response.status}`);
   }
   
   const data = await response.json();
-  const suggestion = data.choices[0].message.content.trim();
-  
-  console.log('✨ OpenAI suggestion generated');
-  return suggestion;
+  return data.choices[0].message.content.trim();
 }
 
 function getSystemPrompt() {
@@ -266,77 +263,15 @@ Key guidelines:
 
 function createPrompt(fieldType, context) {
   const prompts = {
-    bio: `Write a professional bio or "about me" section (60-80 words). Make it engaging but generic enough to be widely applicable. Focus on professional qualities and interests. Context: ${context}`,
-    
-    message: `Write a brief, professional message or comment (25-40 words). Keep it polite and appropriate for business communication. Context: ${context}`,
-    
-    reason: `Write a professional reason or explanation (25-50 words). Make it realistic and appropriate for the given context. Focus on genuine motivations. Context: ${context}`,
-    
+    bio: `Write a professional bio or "about me" section (60-80 words). Make it engaging but generic enough to be widely applicable. Context: ${context}`,
+    message: `Write a brief, professional message or comment (25-40 words). Keep it polite and appropriate. Context: ${context}`,
+    reason: `Write a professional reason or explanation (25-50 words). Make it realistic and appropriate. Context: ${context}`,
     description: `Write a brief, professional description (40-60 words). Keep it relevant and engaging. Context: ${context}`,
-    
-    motivation: `Write a brief motivation statement explaining interest or goals (30-50 words). Focus on professional growth and genuine interest. Context: ${context}`,
-    
-    experience: `Write a brief experience summary (50-70 words). Keep it professional and highlight key skills/background. Context: ${context}`,
-    
-    objective: `Write a professional objective or goal statement (25-40 words). Focus on career growth and value proposition. Context: ${context}`,
-    
-    cover_letter: `Write a brief cover letter excerpt (60-80 words). Keep it professional and engaging, highlighting interest and qualifications. Context: ${context}`,
-    
+    experience: `Write a brief experience summary (50-70 words). Keep it professional. Context: ${context}`,
     general: `Write appropriate professional content for this form field (30-60 words). Field type: ${fieldType}, Context: ${context}`
   };
   
   return prompts[fieldType] || prompts.general;
-}
-
-async function updateAIUsageStats() {
-  try {
-    const stats = await getStorageData('usageStats');
-    const currentStats = stats.usageStats || stats || {
-      formsFilledToday: 0,
-      aiSuggestionsUsed: 0,
-      lastResetDate: new Date().toDateString()
-    };
-    
-    // Reset daily stats if it's a new day
-    const today = new Date().toDateString();
-    if (currentStats.lastResetDate !== today) {
-      currentStats.formsFilledToday = 0;
-      currentStats.lastResetDate = today;
-    }
-    
-    currentStats.aiSuggestionsUsed = (currentStats.aiSuggestionsUsed || 0) + 1;
-    
-    await chrome.storage.local.set({ usageStats: currentStats });
-    console.log('📊 AI usage updated:', currentStats.aiSuggestionsUsed);
-    
-  } catch (error) {
-    console.error('⚠️ Failed to update AI usage stats:', error);
-  }
-}
-
-async function updateFormStats(count = 1) {
-  try {
-    const stats = await getStorageData('usageStats');
-    const currentStats = stats.usageStats || stats || {
-      formsFilledToday: 0,
-      aiSuggestionsUsed: 0,
-      lastResetDate: new Date().toDateString()
-    };
-    
-    const today = new Date().toDateString();
-    if (currentStats.lastResetDate !== today) {
-      currentStats.formsFilledToday = 0;
-      currentStats.lastResetDate = today;
-    }
-    
-    currentStats.formsFilledToday = (currentStats.formsFilledToday || 0) + count;
-    
-    await chrome.storage.local.set({ usageStats: currentStats });
-    console.log('📊 Form stats updated:', currentStats.formsFilledToday);
-    
-  } catch (error) {
-    console.error('⚠️ Failed to update form stats:', error);
-  }
 }
 
 function getStorageData(key) {
