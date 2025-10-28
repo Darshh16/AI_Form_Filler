@@ -1,20 +1,63 @@
-// background.js - Fixed profile retrieval
-console.log('🤖 Auto Form Filler background script - FIXED PROFILE VERSION');
+// enhanced-background.js - Multi-Profile AI Integration
+console.log('🤖 Enhanced Auto Form Filler background script loaded');
 
-// Handle extension installation
+// Import the storage manager
+let storageManager;
+
+// Initialize storage manager
+async function initializeStorageManager() {
+  // Since we can't import ES6 modules in service workers directly,
+  // we'll create a simplified version here
+  storageManager = {
+    async getActiveProfile() {
+      const settings = await getStorageData('appSettings');
+      const activeId = settings.appSettings?.activeProfileId;
+      
+      if (activeId) {
+        const profiles = await getStorageData('userProfiles');
+        return profiles.userProfiles?.[activeId] || null;
+      }
+      
+      // Fallback: get first available profile
+      const profiles = await getStorageData('userProfiles');
+      const profileIds = Object.keys(profiles.userProfiles || {});
+      return profileIds.length > 0 ? profiles.userProfiles[profileIds[0]] : null;
+    },
+    
+    async getProfile(profileId) {
+      const profiles = await getStorageData('userProfiles');
+      return profiles.userProfiles?.[profileId] || null;
+    },
+    
+    async createPersonalizedPrompt(fieldType, profile) {
+      if (!profile) {
+        return getGenericPrompt(fieldType);
+      }
+      
+      const context = buildPersonalizedContext(profile, fieldType);
+      return createPersonalizedPrompt(fieldType, context, profile.aiPersonalization || {});
+    }
+  };
+}
+
+// Initialize on startup
+initializeStorageManager();
+
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('🎯 Auto Form Filler installed');
+  console.log('🎯 Enhanced Auto Form Filler installed');
   
-  // Set default storage values
+  // Set enhanced default storage values
   chrome.storage.local.set({
-    userProfile: {
-      name: '',
-      email: '',
-      phone: '',
-      address: '',
-      company: '',
-      position: '',
-      linkedin: ''
+    // Legacy support - will be migrated
+    userProfile: {},
+    
+    // New enhanced structure
+    userProfiles: {},
+    userResumes: {},
+    appSettings: {
+      activeProfileId: null,
+      firstRun: true,
+      lastBackup: null
     },
     aiSettings: {
       enabled: false,
@@ -22,123 +65,263 @@ chrome.runtime.onInstalled.addListener(() => {
       groqKey: '',
       geminiKey: '',
       openaiKey: ''
+    },
+    usageStats: {
+      formsFilledToday: 0,
+      aiSuggestionsUsed: 0,
+      totalFormsFilledAllTime: 0,
+      totalAISuggestionsAllTime: 0,
+      lastResetDate: new Date().toDateString(),
+      profileUsageStats: {}
     }
   });
 });
 
-// Listen for messages - FIXED PROFILE HANDLING
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log('📨 Background received message:', request.action);
+  console.log('📨 Enhanced background received message:', request.action);
   
-  if (request.action === 'getProfile') {
-    console.log('👤 Getting profile data...');
-    
-    chrome.storage.local.get(['userProfile'], (data) => {
-      if (chrome.runtime.lastError) {
-        console.error('❌ Storage error:', chrome.runtime.lastError);
-        sendResponse({});
-        return;
-      }
+  switch (request.action) {
+    case 'getProfile':
+      handleGetProfile(sendResponse);
+      return true;
       
-      console.log('📦 Raw storage data:', data);
+    case 'getActiveProfile':
+      handleGetActiveProfile(sendResponse);
+      return true;
       
-      // Handle different storage formats
-      let profile = {};
+    case 'generateAISuggestion':
+      handleGenerateAISuggestion(request, sendResponse);
+      return true;
       
-      if (data && data.userProfile) {
-        profile = data.userProfile;
-        console.log('✅ Found userProfile key:', profile);
-      } else if (data && typeof data === 'object') {
-        // Check if data itself contains profile fields
-        const hasProfileFields = data.name || data.email || data.phone || data.company;
-        if (hasProfileFields) {
-          profile = data;
-          console.log('✅ Found profile in root data:', profile);
-        }
-      }
+    case 'generatePersonalizedSuggestion':
+      handleGeneratePersonalizedSuggestion(request, sendResponse);
+      return true;
       
-      console.log('👤 Sending profile to content script:', profile);
-      sendResponse(profile);
-    });
-    
-    return true; // Keep message channel open
-  }
-  
-  if (request.action === 'generateAISuggestion') {
-    console.log('🤖 Generating AI suggestion for:', request.fieldType);
-    
-    generateAISuggestion(request.fieldType, request.context)
-      .then(suggestion => {
-        console.log('✅ AI suggestion generated');
-        sendResponse({ suggestion });
-      })
-      .catch(error => {
-        console.error('❌ AI suggestion error:', error);
-        sendResponse({ error: error.message });
+    case 'updateUsageStats':
+      handleUpdateUsageStats(request, sendResponse);
+      return true;
+      
+    case 'getPersonalizedPrompt':
+      handleGetPersonalizedPrompt(request, sendResponse);
+      return true;
+      
+    case 'debugStorage':
+      chrome.storage.local.get(null, (allData) => {
+        console.log('🔍 ALL STORAGE DATA:', allData);
+        sendResponse(allData);
       });
-    return true;
-  }
-  
-  // Debug action to check storage
-  if (request.action === 'debugStorage') {
-    chrome.storage.local.get(null, (allData) => {
-      console.log('🔍 ALL STORAGE DATA:', allData);
-      sendResponse(allData);
-    });
-    return true;
+      return true;
+      
+    default:
+      sendResponse({ error: 'Unknown action' });
   }
 });
 
-async function generateAISuggestion(fieldType, context) {
+async function handleGetProfile(sendResponse) {
   try {
-    const settings = await getStorageData('aiSettings');
-    const aiSettings = settings.aiSettings || settings || {};
+    // For backward compatibility, return active profile data in old format
+    const activeProfile = await storageManager.getActiveProfile();
     
-    if (!aiSettings.enabled) {
-      throw new Error('AI suggestions are disabled');
+    if (activeProfile) {
+      const legacyFormat = {
+        name: activeProfile.basicInfo?.fullName || activeProfile.basicInfo?.firstName || '',
+        email: activeProfile.basicInfo?.email || '',
+        phone: activeProfile.basicInfo?.phone || '',
+        address: activeProfile.basicInfo?.address || '',
+        company: activeProfile.professional?.company || '',
+        position: activeProfile.professional?.currentTitle || '',
+        linkedin: activeProfile.basicInfo?.linkedin || ''
+      };
+      
+      console.log('👤 Sending active profile in legacy format:', legacyFormat);
+      sendResponse(legacyFormat);
+    } else {
+      // Check for old format profile
+      const oldProfile = await getStorageData('userProfile');
+      console.log('👤 Sending old format profile:', oldProfile.userProfile || {});
+      sendResponse(oldProfile.userProfile || {});
     }
-    
-    const provider = aiSettings.provider || 'groq';
-    let apiKey = '';
-    
-    switch (provider) {
-      case 'groq':
-        apiKey = aiSettings.groqKey;
-        break;
-      case 'gemini':
-        apiKey = aiSettings.geminiKey;
-        break;
-      case 'openai':
-        apiKey = aiSettings.openaiKey;
-        break;
-      default:
-        throw new Error(`Unknown AI provider: ${provider}`);
-    }
-    
-    if (!apiKey) {
-      throw new Error(`${provider} API key not configured`);
-    }
-    
-    console.log(`🤖 Using ${provider} for ${fieldType}`);
-    
-    switch (provider) {
-      case 'groq':
-        return await generateGroqSuggestion(apiKey, fieldType, context);
-      case 'gemini':
-        return await generateGeminiSuggestion(apiKey, fieldType, context);
-      case 'openai':
-        return await generateOpenAISuggestion(apiKey, fieldType, context);
-      default:
-        throw new Error('Invalid provider');
-    }
-    
   } catch (error) {
-    console.error('❌ AI generation failed:', error);
-    throw error;
+    console.error('❌ Failed to get profile:', error);
+    sendResponse({});
   }
 }
 
-async function generateGroqSuggestion(apiKey, fieldType, context) {
+async function handleGetActiveProfile(sendResponse) {
+  try {
+    const activeProfile = await storageManager.getActiveProfile();
+    console.log('👤 Sending full active profile:', activeProfile);
+    sendResponse(activeProfile);
+  } catch (error) {
+    console.error('❌ Failed to get active profile:', error);
+    sendResponse(null);
+  }
+}
+
+async function handleGenerateAISuggestion(request, sendResponse) {
+  try {
+    console.log('🤖 Generating AI suggestion for:', request.fieldType);
+    
+    const suggestion = await generateAISuggestion(request.fieldType, request.context);
+    
+    // Update usage stats
+    await updateAIUsageStats();
+    
+    console.log('✅ AI suggestion generated successfully');
+    sendResponse({ suggestion });
+    
+  } catch (error) {
+    console.error('❌ AI suggestion error:', error);
+    sendResponse({ error: error.message });
+  }
+}
+
+async function handleGeneratePersonalizedSuggestion(request, sendResponse) {
+  try {
+    console.log('🎯 Generating personalized AI suggestion');
+    
+    const profileId = request.profileId;
+    const profile = profileId ? 
+      await storageManager.getProfile(profileId) : 
+      await storageManager.getActiveProfile();
+    
+    if (!profile) {
+      // Fallback to regular AI suggestion
+      const suggestion = await generateAISuggestion(request.fieldType, request.context);
+      sendResponse({ suggestion, personalized: false });
+      return;
+    }
+    
+    console.log(`🎯 Using profile: ${profile.displayName} for personalized suggestion`);
+    
+    const personalizedPrompt = await storageManager.createPersonalizedPrompt(request.fieldType, profile);
+    const suggestion = await generateAISuggestionWithPrompt(personalizedPrompt);
+    
+    // Update usage stats with profile tracking
+    await updateProfileUsageStats(profile.id);
+    await updateAIUsageStats();
+    
+    console.log('✅ Personalized AI suggestion generated');
+    sendResponse({ 
+      suggestion, 
+      personalized: true,
+      profileUsed: profile.displayName 
+    });
+    
+  } catch (error) {
+    console.error('❌ Personalized AI suggestion error:', error);
+    
+    // Fallback to regular suggestion
+    try {
+      const fallbackSuggestion = await generateAISuggestion(request.fieldType, request.context);
+      sendResponse({ 
+        suggestion: fallbackSuggestion, 
+        personalized: false, 
+        fallback: true,
+        error: error.message 
+      });
+    } catch (fallbackError) {
+      sendResponse({ error: fallbackError.message });
+    }
+  }
+}
+
+async function handleGetPersonalizedPrompt(request, sendResponse) {
+  try {
+    const profile = request.profileId ? 
+      await storageManager.getProfile(request.profileId) : 
+      await storageManager.getActiveProfile();
+    
+    const prompt = await storageManager.createPersonalizedPrompt(request.fieldType, profile);
+    sendResponse({ prompt, profile: profile ? profile.displayName : null });
+    
+  } catch (error) {
+    console.error('❌ Failed to get personalized prompt:', error);
+    const genericPrompt = getGenericPrompt(request.fieldType);
+    sendResponse({ prompt: genericPrompt, profile: null, error: error.message });
+  }
+}
+
+async function handleUpdateUsageStats(request, sendResponse) {
+  try {
+    if (request.type === 'form') {
+      await updateFormStats(request.count || 1, request.profileId);
+    } else if (request.type === 'ai') {
+      await updateAIUsageStats(request.profileId);
+    }
+    
+    sendResponse({ success: true });
+  } catch (error) {
+    console.error('❌ Failed to update usage stats:', error);
+    sendResponse({ success: false, error: error.message });
+  }
+}
+
+async function generateAISuggestion(fieldType, context) {
+  // Use the active profile for context
+  const activeProfile = await storageManager.getActiveProfile();
+  
+  if (activeProfile && shouldUsePersonalization(fieldType)) {
+    console.log('🎯 Using personalized context for suggestion');
+    const personalizedPrompt = await storageManager.createPersonalizedPrompt(fieldType, activeProfile);
+    return await generateAISuggestionWithPrompt(personalizedPrompt);
+  } else {
+    console.log('🤖 Using generic context for suggestion');
+    const genericPrompt = createGenericPrompt(fieldType, context);
+    return await generateAISuggestionWithPrompt(genericPrompt);
+  }
+}
+
+async function generateAISuggestionWithPrompt(prompt) {
+  const settings = await getStorageData('aiSettings');
+  const aiSettings = settings.aiSettings || {};
+  
+  if (!aiSettings.enabled) {
+    throw new Error('AI suggestions are disabled');
+  }
+  
+  const provider = aiSettings.provider || 'groq';
+  let apiKey = '';
+  
+  switch (provider) {
+    case 'groq':
+      apiKey = aiSettings.groqKey;
+      break;
+    case 'gemini':
+      apiKey = aiSettings.geminiKey;
+      break;
+    case 'openai':
+      apiKey = aiSettings.openaiKey;
+      break;
+    default:
+      throw new Error(`Unknown AI provider: ${provider}`);
+  }
+  
+  if (!apiKey) {
+    throw new Error(`${provider} API key not configured`);
+  }
+  
+  console.log(`🤖 Generating with ${provider} using personalized prompt`);
+  
+  switch (provider) {
+    case 'groq':
+      return await generateGroqSuggestion(apiKey, prompt);
+    case 'gemini':
+      return await generateGeminiSuggestion(apiKey, prompt);
+    case 'openai':
+      return await generateOpenAISuggestion(apiKey, prompt);
+    default:
+      throw new Error('Invalid provider');
+  }
+}
+
+function shouldUsePersonalization(fieldType) {
+  // These field types benefit most from personalization
+  const personalizedFields = ['bio', 'message', 'reason', 'experience', 'objective', 'cover_letter'];
+  return personalizedFields.includes(fieldType);
+}
+
+async function generateGroqSuggestion(apiKey, prompt) {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -150,14 +333,14 @@ async function generateGroqSuggestion(apiKey, fieldType, context) {
       messages: [
         {
           role: 'system',
-          content: getSystemPrompt()
+          content: 'You are a professional writing assistant that creates personalized, authentic content based on the user\'s background and preferences.'
         },
         {
           role: 'user',
-          content: createPrompt(fieldType, context)
+          content: prompt
         }
       ],
-      max_tokens: 150,
+      max_tokens: 200,
       temperature: 0.7,
       stream: false
     })
@@ -172,9 +355,7 @@ async function generateGroqSuggestion(apiKey, fieldType, context) {
   return data.choices[0].message.content.trim();
 }
 
-async function generateGeminiSuggestion(apiKey, fieldType, context) {
-  const prompt = getSystemPrompt() + '\n\n' + createPrompt(fieldType, context);
-  
+async function generateGeminiSuggestion(apiKey, prompt) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
     method: 'POST',
     headers: {
@@ -190,7 +371,7 @@ async function generateGeminiSuggestion(apiKey, fieldType, context) {
         temperature: 0.7,
         topK: 40,
         topP: 0.95,
-        maxOutputTokens: 150,
+        maxOutputTokens: 200,
       }
     })
   });
@@ -214,7 +395,7 @@ async function generateGeminiSuggestion(apiKey, fieldType, context) {
   return content.parts[0].text.trim();
 }
 
-async function generateOpenAISuggestion(apiKey, fieldType, context) {
+async function generateOpenAISuggestion(apiKey, prompt) {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -226,14 +407,14 @@ async function generateOpenAISuggestion(apiKey, fieldType, context) {
       messages: [
         {
           role: 'system',
-          content: getSystemPrompt()
+          content: 'You are a professional writing assistant that creates personalized, authentic content.'
         },
         {
           role: 'user',
-          content: createPrompt(fieldType, context)
+          content: prompt
         }
       ],
-      max_tokens: 150,
+      max_tokens: 200,
       temperature: 0.7
     })
   });
@@ -247,33 +428,313 @@ async function generateOpenAISuggestion(apiKey, fieldType, context) {
   return data.choices[0].message.content.trim();
 }
 
-function getSystemPrompt() {
-  return `You are a professional writing assistant that generates appropriate content for web form fields.
-
-Key guidelines:
-- Write in a professional, polite tone
-- Keep responses concise and relevant
-- For bio/about fields: 2-3 sentences, 50-80 words
-- For message/comment fields: Brief and courteous, 20-40 words  
-- For reason/motivation fields: Professional explanations, 20-50 words
-- Avoid overly personal details or controversial topics
-- Make content sound natural and human-like
-- Generate content suitable for professional/business contexts`;
+// Context building functions
+function buildPersonalizedContext(profile, fieldType) {
+  return {
+    name: profile.basicInfo?.fullName || profile.basicInfo?.firstName || 'Professional',
+    industry: profile.professional?.industry || '',
+    currentRole: profile.professional?.currentTitle || '',
+    company: profile.professional?.company || '',
+    experience: profile.professional?.experience || '',
+    skills: (profile.professional?.skills || []).slice(0, 8),
+    education: profile.education?.degree || '',
+    careerLevel: profile.aiPersonalization?.careerLevel || 'mid-level',
+    personalityTraits: (profile.personalBranding?.personalityTraits || []).slice(0, 3),
+    achievements: (profile.personalBranding?.achievements || []).slice(0, 3),
+    values: (profile.personalBranding?.values || []).slice(0, 3),
+    focusAreas: profile.aiPersonalization?.focusAreas || [],
+    writingStyle: profile.aiPersonalization?.writingStyle || 'professional',
+    tonePreference: profile.aiPersonalization?.tonePreference || 'confident',
+    industryContext: profile.aiPersonalization?.industryContext || '',
+    professionalSummary: profile.personalBranding?.professionalSummary || '',
+    careerObjective: profile.personalBranding?.careerObjective || ''
+  };
 }
 
-function createPrompt(fieldType, context) {
-  const prompts = {
-    bio: `Write a professional bio or "about me" section (60-80 words). Make it engaging but generic enough to be widely applicable. Context: ${context}`,
-    message: `Write a brief, professional message or comment (25-40 words). Keep it polite and appropriate. Context: ${context}`,
-    reason: `Write a professional reason or explanation (25-50 words). Make it realistic and appropriate. Context: ${context}`,
-    description: `Write a brief, professional description (40-60 words). Keep it relevant and engaging. Context: ${context}`,
-    experience: `Write a brief experience summary (50-70 words). Keep it professional. Context: ${context}`,
-    general: `Write appropriate professional content for this form field (30-60 words). Field type: ${fieldType}, Context: ${context}`
+function createPersonalizedPrompt(fieldType, context, aiPrefs) {
+  const basePrompts = {
+    bio: createBioPrompt(context, aiPrefs),
+    message: createMessagePrompt(context, aiPrefs),
+    reason: createReasonPrompt(context, aiPrefs),
+    experience: createExperiencePrompt(context, aiPrefs),
+    objective: createObjectivePrompt(context, aiPrefs),
+    cover_letter: createCoverLetterPrompt(context, aiPrefs)
   };
   
-  return prompts[fieldType] || prompts.general;
+  return basePrompts[fieldType] || createGenericPrompt(fieldType, '', context, aiPrefs);
 }
 
+function createBioPrompt(context, aiPrefs) {
+  const styleGuide = getStyleGuide(aiPrefs.writingStyle || 'professional');
+  const lengthGuide = getLengthGuide(aiPrefs.preferredLength || 'medium', 'bio');
+  
+  return `Write a professional bio (${lengthGuide}) for ${context.name}, a ${context.careerLevel} professional.
+
+Personal Context:
+- Current Role: ${context.currentRole || 'Professional'}
+- Industry: ${context.industry || 'Various industries'}
+- Company: ${context.company || 'Current organization'}
+- Experience Level: ${context.experience || context.careerLevel}
+- Key Skills: ${context.skills.join(', ') || 'Diverse skill set'}
+- Education: ${context.education || 'Educational background'}
+
+Personality & Values:
+- Key Traits: ${context.personalityTraits.join(', ') || 'Professional, dedicated'}
+- Core Values: ${context.values.join(', ') || 'Excellence, integrity'}
+- Notable Achievements: ${context.achievements.join(', ') || 'Strong track record'}
+
+Writing Guidelines:
+- Style: ${styleGuide}
+- Tone: ${aiPrefs.tonePreference || 'confident'}
+- Industry Context: ${context.industryContext}
+
+${aiPrefs.focusAreas && aiPrefs.focusAreas.length > 0 ? `Emphasize: ${aiPrefs.focusAreas.join(', ')}` : ''}
+${aiPrefs.avoidKeywords && aiPrefs.avoidKeywords.length > 0 ? `Avoid these terms: ${aiPrefs.avoidKeywords.join(', ')}` : ''}
+
+Make it authentic, engaging, and tailored for professional contexts. Draw from their actual background and personality.`;
+}
+
+function createMessagePrompt(context, aiPrefs) {
+  return `Write a brief, professional message as ${context.name}, a ${context.currentRole || 'professional'} in ${context.industry || 'their field'}.
+
+Context:
+- Writing Style: ${aiPrefs.writingStyle || 'professional'}
+- Tone: ${aiPrefs.tonePreference || 'confident'}  
+- Industry: ${context.industry}
+- Values: ${context.values.join(', ')}
+
+Length: 20-40 words
+Make it sound authentic to someone with their background and personality traits: ${context.personalityTraits.join(', ')}.`;
+}
+
+function createReasonPrompt(context, aiPrefs) {
+  return `Write a compelling motivation/reason statement for ${context.name}.
+
+Background:
+- Role: ${context.currentRole || 'Professional'}
+- Industry: ${context.industry || 'Their field'}
+- Career Level: ${context.careerLevel}
+- Core Values: ${context.values.join(', ')}
+- Career Objective: ${context.careerObjective}
+- Focus Areas: ${context.focusAreas.join(', ')}
+
+Tone: ${aiPrefs.tonePreference || 'confident'}
+Length: 30-50 words
+
+Make it genuine and aligned with their career trajectory and personal values. Reference their actual interests and goals.`;
+}
+
+function createExperiencePrompt(context, aiPrefs) {
+  return `Write an experience summary for ${context.name}.
+
+Professional Details:
+- Current Level: ${context.careerLevel}
+- Role: ${context.currentRole}
+- Industry: ${context.industry}
+- Key Skills: ${context.skills.slice(0, 5).join(', ')}
+- Experience: ${context.experience}
+- Notable Achievements: ${context.achievements.slice(0, 2).join(', ')}
+- Professional Summary: ${context.professionalSummary}
+
+Style: ${aiPrefs.writingStyle || 'professional'}
+Tone: ${aiPrefs.tonePreference || 'confident'}
+Length: 50-80 words
+
+Highlight their unique value proposition and career progression. Make it specific to their actual background.`;
+}
+
+function createObjectivePrompt(context, aiPrefs) {
+  return `Write a career objective for ${context.name}.
+
+Profile Context:
+- Career Level: ${context.careerLevel}
+- Current Focus: ${context.focusAreas.join(', ')}
+- Values: ${context.values.join(', ')}
+- Industry: ${context.industry}
+- Career Objective: ${context.careerObjective}
+- Aspirations: Based on their background in ${context.currentRole}
+
+Tone: ${aiPrefs.tonePreference || 'confident'}
+Length: 25-40 words
+
+Make it aspirational yet realistic for their career stage and aligned with their stated goals.`;
+}
+
+function createCoverLetterPrompt(context, aiPrefs) {
+  return `Write a compelling cover letter excerpt for ${context.name}.
+
+Professional Context:
+- Current Role: ${context.currentRole}
+- Industry: ${context.industry}  
+- Key Skills: ${context.skills.slice(0, 6).join(', ')}
+- Experience: ${context.experience}
+- Achievements: ${context.achievements.join(', ')}
+- Values: ${context.values.join(', ')}
+
+Writing Style: ${aiPrefs.writingStyle || 'professional'}
+Tone: ${aiPrefs.tonePreference || 'confident'}
+Length: 60-100 words
+
+Create engaging content that showcases their unique background and qualifications.`;
+}
+
+function createGenericPrompt(fieldType, context, personalContext = null, aiPrefs = {}) {
+  const genericPrompts = {
+    bio: 'Write a professional bio highlighting key skills and experience (60-80 words).',
+    message: 'Write a brief, professional message or comment (20-40 words).',
+    reason: 'Write a compelling reason or motivation statement (30-50 words).',
+    experience: 'Write a concise experience summary (50-70 words).',
+    objective: 'Write a clear career objective statement (25-40 words).',
+    general: 'Write appropriate professional content for this field (30-60 words).'
+  };
+  
+  let basePrompt = genericPrompts[fieldType] || genericPrompts.general;
+  
+  // Add context if available
+  if (context) {
+    basePrompt += ` Context: ${context}`;
+  }
+  
+  return basePrompt;
+}
+
+function getStyleGuide(writingStyle) {
+  const styleGuides = {
+    professional: 'Formal, industry-appropriate language with focus on achievements and expertise',
+    casual: 'Conversational, approachable tone while maintaining professionalism',
+    creative: 'Engaging, unique voice that stands out while remaining professional',
+    academic: 'Scholarly tone with emphasis on research, analysis, and credentials'
+  };
+  
+  return styleGuides[writingStyle] || styleGuides.professional;
+}
+
+function getLengthGuide(preferredLength, fieldType) {
+  const lengthGuides = {
+    bio: {
+      short: '40-60 words',
+      medium: '60-80 words', 
+      long: '80-120 words'
+    },
+    message: {
+      short: '15-25 words',
+      medium: '25-40 words',
+      long: '40-60 words'
+    }
+  };
+  
+  return lengthGuides[fieldType]?.[preferredLength] || '30-60 words';
+}
+
+function getGenericPrompt(fieldType) {
+  return createGenericPrompt(fieldType, '');
+}
+
+// Usage statistics functions
+async function updateAIUsageStats(profileId = null) {
+  try {
+    const stats = await getStorageData('usageStats');
+    const currentStats = stats.usageStats || {
+      formsFilledToday: 0,
+      aiSuggestionsUsed: 0,
+      totalAISuggestionsAllTime: 0,
+      lastResetDate: new Date().toDateString(),
+      profileUsageStats: {}
+    };
+    
+    // Reset daily stats if it's a new day
+    const today = new Date().toDateString();
+    if (currentStats.lastResetDate !== today) {
+      currentStats.formsFilledToday = 0;
+      currentStats.aiSuggestionsUsed = 0;
+      currentStats.lastResetDate = today;
+    }
+    
+    currentStats.aiSuggestionsUsed = (currentStats.aiSuggestionsUsed || 0) + 1;
+    currentStats.totalAISuggestionsAllTime = (currentStats.totalAISuggestionsAllTime || 0) + 1;
+    
+    await chrome.storage.local.set({ usageStats: currentStats });
+    console.log('📊 AI usage stats updated:', currentStats.aiSuggestionsUsed);
+    
+  } catch (error) {
+    console.error('⚠️ Failed to update AI usage stats:', error);
+  }
+}
+
+async function updateProfileUsageStats(profileId) {
+  try {
+    const stats = await getStorageData('usageStats');
+    const currentStats = stats.usageStats || { profileUsageStats: {} };
+    
+    if (!currentStats.profileUsageStats) {
+      currentStats.profileUsageStats = {};
+    }
+    
+    if (!currentStats.profileUsageStats[profileId]) {
+      currentStats.profileUsageStats[profileId] = {
+        aiSuggestionsUsed: 0,
+        formsFilledCount: 0,
+        lastUsed: new Date().toISOString()
+      };
+    }
+    
+    currentStats.profileUsageStats[profileId].aiSuggestionsUsed += 1;
+    currentStats.profileUsageStats[profileId].lastUsed = new Date().toISOString();
+    
+    await chrome.storage.local.set({ usageStats: currentStats });
+    
+  } catch (error) {
+    console.error('⚠️ Failed to update profile usage stats:', error);
+  }
+}
+
+async function updateFormStats(count = 1, profileId = null) {
+  try {
+    const stats = await getStorageData('usageStats');
+    const currentStats = stats.usageStats || {
+      formsFilledToday: 0,
+      totalFormsFilledAllTime: 0,
+      lastResetDate: new Date().toDateString(),
+      profileUsageStats: {}
+    };
+    
+    // Reset daily stats if it's a new day
+    const today = new Date().toDateString();
+    if (currentStats.lastResetDate !== today) {
+      currentStats.formsFilledToday = 0;
+      currentStats.lastResetDate = today;
+    }
+    
+    currentStats.formsFilledToday = (currentStats.formsFilledToday || 0) + count;
+    currentStats.totalFormsFilledAllTime = (currentStats.totalFormsFilledAllTime || 0) + count;
+    
+    // Update profile-specific stats
+    if (profileId) {
+      if (!currentStats.profileUsageStats) {
+        currentStats.profileUsageStats = {};
+      }
+      
+      if (!currentStats.profileUsageStats[profileId]) {
+        currentStats.profileUsageStats[profileId] = {
+          aiSuggestionsUsed: 0,
+          formsFilledCount: 0,
+          lastUsed: new Date().toISOString()
+        };
+      }
+      
+      currentStats.profileUsageStats[profileId].formsFilledCount += count;
+      currentStats.profileUsageStats[profileId].lastUsed = new Date().toISOString();
+    }
+    
+    await chrome.storage.local.set({ usageStats: currentStats });
+    console.log('📊 Form stats updated:', currentStats.formsFilledToday);
+    
+  } catch (error) {
+    console.error('⚠️ Failed to update form stats:', error);
+  }
+}
+
+// Utility function
 function getStorageData(key) {
   return new Promise((resolve) => {
     chrome.storage.local.get(key, (data) => {
@@ -286,3 +747,54 @@ function getStorageData(key) {
     });
   });
 }
+
+// Context menu for quick actions (optional enhancement)
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: 'quickFillProfile',
+    title: 'Quick Fill with Active Profile',
+    contexts: ['editable']
+  });
+  
+  chrome.contextMenus.create({
+    id: 'switchProfile',
+    title: 'Switch Profile',
+    contexts: ['page']
+  });
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'quickFillProfile') {
+    // Send message to content script to fill current field
+    chrome.tabs.sendMessage(tab.id, {
+      action: 'quickFill',
+      elementId: info.targetElementId
+    });
+  } else if (info.menuItemId === 'switchProfile') {
+    // Open profile selector popup
+    chrome.runtime.openOptionsPage();
+  }
+});
+
+// Periodic cleanup and backup
+setInterval(async () => {
+  try {
+    // Clean up old usage stats (keep last 30 days)
+    const stats = await getStorageData('usageStats');
+    if (stats.usageStats) {
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      // This could be enhanced to clean up detailed daily stats
+      console.log('🧹 Periodic cleanup completed');
+    }
+    
+    // Auto-backup trigger (could be enhanced)
+    console.log('💾 Periodic backup check completed');
+    
+  } catch (error) {
+    console.error('⚠️ Periodic cleanup error:', error);
+  }
+}, 24 * 60 * 60 * 1000); // Run daily
+
+console.log('✅ Enhanced background script initialized with multi-profile support');

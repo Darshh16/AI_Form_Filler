@@ -4,60 +4,211 @@
   <meta charset="utf-8">
   <title>Auto Form Filler Settings</title>
   <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="enhanced-options.css">
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>🤖 Auto Form Filler Settings</h1>
+      <h1>Auto Form Filler Settings</h1>
     </header>
     
+    <!-- Profile Management Section -->
     <div class="section">
-      <h2>Profile Information</h2>
-      <p>This information will be used to auto-fill forms.</p>
+      <div class="section-header">
+        <h2>Profile Management</h2>
+        <div class="profile-actions">
+          <button id="createProfile" class="btn btn-primary">+ Create Profile</button>
+          <button id="uploadResume" class="btn btn-secondary">Upload Resume</button>
+        </div>
+      </div>
       
-      <form id="profileForm">
-        <div class="form-group">
-          <label for="name">Full Name</label>
-          <input type="text" id="name" placeholder="John Doe">
+      <div class="profiles-container" id="profilesContainer">
+        <!-- Profiles will be loaded here -->
+      </div>
+      
+      <!-- Active Profile Display -->
+      <div class="active-profile-card" id="activeProfileCard">
+        <div class="active-badge">Currently Active</div>
+        <div class="profile-summary">
+          <div class="profile-avatar">👤</div>
+          <div class="profile-details">
+            <h3>No Profile Selected</h3>
+            <p>Create or select a profile to get started</p>
+          </div>
         </div>
-        
-        <div class="form-group">
-          <label for="email">Email</label>
-          <input type="email" id="email" placeholder="john@example.com">
-        </div>
-        
-        <div class="form-group">
-          <label for="phone">Phone</label>
-          <input type="tel" id="phone" placeholder="+1 (555) 123-4567">
-        </div>
-        
-        <div class="form-group">
-          <label for="address">Address</label>
-          <textarea id="address" rows="3" placeholder="123 Main St, City, State, ZIP"></textarea>
-        </div>
-        
-        <div class="form-group">
-          <label for="company">Company</label>
-          <input type="text" id="company" placeholder="Acme Corp">
-        </div>
-        
-        <div class="form-group">
-          <label for="position">Position/Title</label>
-          <input type="text" id="position" placeholder="Software Developer">
-        </div>
-        
-        <div class="form-group">
-          <label for="linkedin">LinkedIn Profile URL</label>
-          <input type="url" id="linkedin" placeholder="https://linkedin.com/in/yourprofile">
-        </div>
-        
-        <button type="submit" class="btn btn-primary">Save Profile</button>
-      </form>
+      </div>
     </div>
     
+    <!-- Profile Editor Modal - SIMPLIFIED -->
+    <div id="profileModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="modalTitle">Create New Profile</h2>
+          <button class="close-btn" id="closeModal">&times;</button>
+        </div>
+        
+        <div class="modal-body">
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="basic">Basic Info</button>
+            <button class="tab-btn" data-tab="professional">Professional</button>
+          </div>
+          
+          <!-- Basic Info Tab -->
+          <div class="tab-content active" id="basicTab">
+            <div class="form-grid">
+              <div class="form-group full-width">
+                <label for="profileName">Profile Name *</label>
+                <input type="text" id="profileName" placeholder="e.g., Professional Profile, Freelance Profile">
+              </div>
+              
+              <div class="form-group">
+                <label for="profileType">Profile Type</label>
+                <select id="profileType">
+                  <option value="professional">👔 Professional</option>
+                  <option value="personal">👤 Personal</option>
+                  <option value="freelance">💼 Freelance</option>
+                  <option value="academic">🎓 Academic</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label for="firstName">First Name</label>
+                <input type="text" id="firstName" placeholder="John">
+              </div>
+              
+              <div class="form-group">
+                <label for="lastName">Last Name</label>
+                <input type="text" id="lastName" placeholder="Doe">
+              </div>
+              
+              <div class="form-group">
+                <label for="email">Email Address</label>
+                <input type="email" id="email" placeholder="john@example.com">
+              </div>
+              
+              <div class="form-group">
+                <label for="phone">Phone Number</label>
+                <input type="tel" id="phone" placeholder="+1 (555) 123-4567">
+              </div>
+              
+              <div class="form-group full-width">
+                <label for="address">Address</label>
+                <textarea id="address" rows="2" placeholder="123 Main St, City, State, ZIP"></textarea>
+              </div>
+              
+              <div class="form-group">
+                <label for="linkedin">LinkedIn Profile</label>
+                <input type="url" id="linkedin" placeholder="https://linkedin.com/in/yourprofile">
+              </div>
+              
+              <div class="form-group">
+                <label for="portfolio">Portfolio/Website</label>
+                <input type="url" id="portfolio" placeholder="https://yourportfolio.com">
+              </div>
+            </div>
+          </div>
+          
+          <!-- Professional Tab -->
+          <div class="tab-content" id="professionalTab">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="currentTitle">Current Title</label>
+                <input type="text" id="currentTitle" placeholder="Software Engineer">
+              </div>
+              
+              <div class="form-group">
+                <label for="company">Company</label>
+                <input type="text" id="company" placeholder="Tech Corp Inc.">
+              </div>
+              
+              <div class="form-group">
+                <label for="industry">Industry</label>
+                <input type="text" id="industry" placeholder="Technology, Healthcare, Finance">
+              </div>
+              
+              <div class="form-group">
+                <label for="experience">Years of Experience</label>
+                <select id="experience">
+                  <option value="">Select experience</option>
+                  <option value="0-1">0-1 years (Entry Level)</option>
+                  <option value="2-3">2-3 years</option>
+                  <option value="4-6">4-6 years (Mid-Level)</option>
+                  <option value="7-10">7-10 years (Senior)</option>
+                  <option value="10+">10+ years (Expert)</option>
+                </select>
+              </div>
+              
+              <div class="form-group full-width">
+                <label for="skills">Skills (comma-separated)</label>
+                <textarea id="skills" rows="2" placeholder="JavaScript, Python, Project Management, Communication"></textarea>
+              </div>
+              
+              <div class="form-group full-width">
+                <label for="certifications">Certifications (comma-separated)</label>
+                <input type="text" id="certifications" placeholder="AWS Certified, PMP, Scrum Master">
+              </div>
+              
+              <div class="form-group">
+                <label for="degree">Education</label>
+                <select id="degree">
+                  <option value="">Select education</option>
+                  <option value="high-school">High School</option>
+                  <option value="bachelors">Bachelor's Degree</option>
+                  <option value="masters">Master's Degree</option>
+                  <option value="phd">PhD</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label for="university">University</label>
+                <input type="text" id="university" placeholder="University Name">
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button id="saveProfile" class="btn btn-primary">Save Profile</button>
+          <button id="cancelProfile" class="btn btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Resume Upload Modal -->
+    <div id="resumeModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Upload Resume</h2>
+          <button class="close-btn" id="closeResumeModal">&times;</button>
+        </div>
+        
+        <div class="modal-body">
+          <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📄</div>
+            <h3>Drop your resume here</h3>
+            <p>Or click to browse files</p>
+            <p class="file-types">Supports: .pdf, .docx, .txt</p>
+            <input type="file" id="resumeFile" accept=".pdf,.docx,.txt" hidden>
+          </div>
+          
+          <div class="resume-options">
+            <h3>Link to Profiles</h3>
+            <div id="profileCheckboxes">
+              <!-- Profile checkboxes will be populated here -->
+            </div>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button id="processResume" class="btn btn-primary" disabled>Process Resume</button>
+          <button id="cancelResume" class="btn btn-secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- AI Settings Section - SIMPLIFIED -->
     <div class="section">
-      <h2>🤖 AI Settings</h2>
-      <p>Choose your preferred AI provider for smart form suggestions.</p>
+      <h2>AI Configuration</h2>
       
       <form id="aiForm">
         <div class="form-group">
@@ -70,63 +221,42 @@
         <div class="form-group">
           <label for="aiProvider">AI Provider</label>
           <select id="aiProvider">
-            <option value="groq">🚀 Groq (Recommended - Fast & Free)</option>
-            <option value="gemini">🎯 Google Gemini (Student Pro)</option>
-            <option value="openai">💰 OpenAI (Paid)</option>
+            <option value="groq">Groq (Recommended - Fast & Free)</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
           </select>
         </div>
         
-        <!-- Groq API Settings -->
         <div id="groqSettings" class="api-settings">
           <div class="provider-info">
-            <h3>🚀 Groq Configuration</h3>
-            <p>
-              <strong>Why Groq?</strong> Ultra-fast responses (0.5-1 second), generous free tier, excellent quality.
-              <br>
-              <strong>Get API Key:</strong> <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a>
-            </p>
+            <h3>Groq Configuration</h3>
+            <p>Get your free API key from <a href="https://console.groq.com/keys" target="_blank">console.groq.com/keys</a></p>
           </div>
-          
           <div class="form-group">
             <label for="groqKey">Groq API Key</label>
             <input type="password" id="groqKey" placeholder="gsk_...">
-            <small>Free tier includes 14,400 requests/day with Llama models</small>
           </div>
         </div>
         
-        <!-- Gemini API Settings -->
         <div id="geminiSettings" class="api-settings" style="display: none;">
           <div class="provider-info">
-            <h3>🎯 Google Gemini Configuration</h3>
-            <p>
-              <strong>Perfect for Students:</strong> Your Student Pro account gives you higher limits.
-              <br>
-              <strong>Get API Key:</strong> <a href="https://makersuite.google.com/app/apikey" target="_blank">makersuite.google.com/app/apikey</a>
-            </p>
+            <h3>Google Gemini Configuration</h3>
+            <p>Get your API key from <a href="https://makersuite.google.com/app/apikey" target="_blank">makersuite.google.com/app/apikey</a></p>
           </div>
-          
           <div class="form-group">
             <label for="geminiKey">Gemini API Key</label>
             <input type="password" id="geminiKey" placeholder="AIza...">
-            <small>Free tier: 15 requests/minute, 1500 requests/day</small>
           </div>
         </div>
         
-        <!-- OpenAI API Settings -->
         <div id="openaiSettings" class="api-settings" style="display: none;">
           <div class="provider-info">
-            <h3>💰 OpenAI Configuration</h3>
-            <p>
-              <strong>Note:</strong> OpenAI requires payment after free credits expire.
-              <br>
-              <strong>Get API Key:</strong> <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a>
-            </p>
+            <h3>OpenAI Configuration</h3>
+            <p>Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a></p>
           </div>
-          
           <div class="form-group">
             <label for="openaiKey">OpenAI API Key</label>
             <input type="password" id="openaiKey" placeholder="sk-...">
-            <small>Paid service - check your usage limits</small>
           </div>
         </div>
         
@@ -137,43 +267,42 @@
       </form>
     </div>
     
+    <!-- Usage Analytics Section -->
     <div class="section">
-      <h2>📊 Usage Statistics</h2>
-      <div id="usageStats" class="usage-stats">
-        <div class="stat-item">
-          <span class="stat-label">Forms Filled Today:</span>
-          <span id="formsFilledToday" class="stat-value">0</span>
+      <h2>Usage Analytics</h2>
+      <div class="analytics-grid">
+        <div class="stat-card">
+          <div class="stat-number" id="formsFilledToday">0</div>
+          <div class="stat-label">Forms Filled Today</div>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">AI Suggestions Used:</span>
-          <span id="aiSuggestionsUsed" class="stat-value">0</span>
+        <div class="stat-card">
+          <div class="stat-number" id="aiSuggestionsUsed">0</div>
+          <div class="stat-label">AI Suggestions Used</div>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">Current AI Provider:</span>
-          <span id="currentProvider" class="stat-value">Not set</span>
+        <div class="stat-card">
+          <div class="stat-number" id="activeProfilesCount">0</div>
+          <div class="stat-label">Active Profiles</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="resumesUploaded">0</div>
+          <div class="stat-label">Resumes Uploaded</div>
         </div>
       </div>
     </div>
     
+    <!-- Data Management Section -->
     <div class="section">
-      <h2>🛠️ Data Management</h2>
+      <h2>Data Management</h2>
       
-      <div class="form-group">
-        <button id="exportData" class="btn btn-secondary">Export Data</button>
+      <div class="data-actions">
+        <button id="exportAllData" class="btn btn-secondary">Export All Data</button>
         <button id="importData" class="btn btn-secondary">Import Data</button>
+        <button id="clearAllData" class="btn btn-danger">Clear All Data</button>
         <input type="file" id="importFile" accept=".json" style="display: none;">
       </div>
-      
-      <div class="form-group">
-        <button id="clearData" class="btn btn-danger">Clear All Data</button>
-        <button id="resetSettings" class="btn btn-secondary">Reset to Defaults</button>
-      </div>
     </div>
-    
-    <div id="status" class="status"></div>
   </div>
   
-  <script src="../utils/ai-service.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
