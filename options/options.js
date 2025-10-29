@@ -512,17 +512,17 @@ class OptionsController {
   }
   
   showStatus(message, type = 'info') {
-    console.log(`📢 Status: ${message} (${type})`);
-    
+  console.log(`📢 Status: ${message} (${type})`);
+  
     if (this.status) {
       this.status.textContent = message;
-      this.status.className = `status ${type}`;
+      this.status.className = `toast ${type}`;
       this.status.style.display = 'block';
       
-      // Auto-hide after 5 seconds
+      // Auto-hide after 3 seconds
       setTimeout(() => {
         this.status.style.display = 'none';
-      }, 5000);
+      }, 3000);
     }
   }
 }

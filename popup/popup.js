@@ -58,7 +58,7 @@ class PopupController {
       });
       
       if (isEnabled && hasValidKey) {
-        this.aiStatus.textContent = `Enabled (${aiSettings.provider || 'unknown'})`;
+        this.aiStatus.textContent = `Active (${aiSettings.provider || 'unknown'})`;
         this.aiStatus.className = 'status-value success';
       } else if (isEnabled && !hasValidKey) {
         this.aiStatus.textContent = 'No API Key';
@@ -117,9 +117,14 @@ class PopupController {
   
   addDebugButton() {
     const debugBtn = document.createElement('button');
-    debugBtn.textContent = 'Debug AI';
+    debugBtn.innerHTML = '<span class="btn-icon-small">🔧</span><span class="btn-text-small">Debug AI</span>';
     debugBtn.className = 'btn btn-small';
-    debugBtn.style.backgroundColor = '#ff9800';
+    debugBtn.style.cssText = `
+      background: #fff3e0;
+      color: #f57c00;
+      border: 2px solid #ffe0b2;
+      margin-top: 8px;
+    `;
     debugBtn.addEventListener('click', async () => {
       await this.debugAI();
     });
@@ -158,7 +163,10 @@ class PopupController {
   
   async fillCurrentForm() {
     try {
-      this.fillCurrentFormBtn.textContent = 'Filling...';
+      const btnText = this.fillCurrentFormBtn.querySelector('.btn-text');
+      const btnIcon = this.fillCurrentFormBtn.querySelector('.btn-icon');
+      btnText.textContent = 'Filling...';
+      btnIcon.textContent = '⏳';
       this.fillCurrentFormBtn.disabled = true;
       
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -175,7 +183,11 @@ class PopupController {
       console.log('✅ Fill response:', response);
       
       if (response && response.success) {
-        this.showNotification(`Filled ${response.result?.filled || 0} fields!`, 'success');
+        this.showNotification(`✨ Filled ${response.result?.filled || 0} fields!`, 'success');
+        btnIcon.textContent = '✅';
+        setTimeout(() => {
+          btnIcon.textContent = '✨';
+        }, 2000);
       } else {
         throw new Error(response?.error || 'Unknown error');
       }
@@ -184,17 +196,22 @@ class PopupController {
       console.error('❌ Failed to fill forms:', error);
       this.showNotification(`Failed: ${error.message}`, 'error');
     } finally {
-      this.fillCurrentFormBtn.textContent = 'Fill Current Form';
+      const btnText = this.fillCurrentFormBtn.querySelector('.btn-text');
+      btnText.textContent = 'Fill Current Form';
       this.fillCurrentFormBtn.disabled = false;
     }
   }
   
   async updateFormCount() {
     try {
+      const btnText = this.detectFormsBtn.querySelector('.btn-text-small');
+      const originalText = btnText.textContent;
+      btnText.textContent = 'Scanning...';
+      
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       
       if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://')) {
-        this.detectFormsBtn.textContent = 'Forms Found (0)';
+        btnText.textContent = 'Forms (0)';
         return;
       }
       
@@ -205,11 +222,18 @@ class PopupController {
       console.log('📊 Form count response:', response);
       
       const count = response?.count || 0;
-      this.detectFormsBtn.textContent = `Forms Found (${count})`;
+      btnText.textContent = `Forms (${count})`;
+      
+      // Add a subtle animation
+      this.detectFormsBtn.style.animation = 'pulse 0.5s ease';
+      setTimeout(() => {
+        this.detectFormsBtn.style.animation = '';
+      }, 500);
       
     } catch (error) {
       console.error('⚠️ Failed to count forms:', error);
-      this.detectFormsBtn.textContent = 'Forms Found (?)';
+      const btnText = this.detectFormsBtn.querySelector('.btn-text-small');
+      btnText.textContent = 'Forms (?)';
     }
   }
   
@@ -219,7 +243,10 @@ class PopupController {
         return;
       }
       
-      this.clearAllFieldsBtn.textContent = 'Clearing...';
+      const btnText = this.clearAllFieldsBtn.querySelector('.btn-text-small');
+      const btnIcon = this.clearAllFieldsBtn.querySelector('.btn-icon-small');
+      btnText.textContent = 'Clearing...';
+      btnIcon.textContent = '⏳';
       this.clearAllFieldsBtn.disabled = true;
       
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -231,7 +258,7 @@ class PopupController {
       console.log('🗑️ Clear response:', response);
       
       if (response && response.success) {
-        this.showNotification(`Cleared ${response.result?.cleared || 0} fields!`, 'success');
+        this.showNotification(`🗑️ Cleared ${response.result?.cleared || 0} fields!`, 'success');
       } else {
         throw new Error(response?.error || 'Unknown error');
       }
@@ -240,7 +267,10 @@ class PopupController {
       console.error('❌ Failed to clear fields:', error);
       this.showNotification(`Failed: ${error.message}`, 'error');
     } finally {
-      this.clearAllFieldsBtn.textContent = 'Clear All Fields';
+      const btnText = this.clearAllFieldsBtn.querySelector('.btn-text-small');
+      const btnIcon = this.clearAllFieldsBtn.querySelector('.btn-icon-small');
+      btnText.textContent = 'Clear All';
+      btnIcon.textContent = '🗑️';
       this.clearAllFieldsBtn.disabled = false;
     }
   }
@@ -319,18 +349,21 @@ class PopupController {
       background: ${colors[type] || colors.info};
       color: white;
       padding: 12px 16px;
-      border-radius: 6px;
-      font-size: 14px;
-      font-weight: 500;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
       z-index: 10000;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
       word-break: break-word;
     `;
     
     document.body.appendChild(notification);
     
     setTimeout(() => {
-      notification.remove();
-    }, 4000);
+      notification.style.animation = 'slideInNotification 0.3s ease-out reverse';
+      setTimeout(() => {
+        notification.remove();
+      }, 300);
+    }, 3700);
   }
 }
